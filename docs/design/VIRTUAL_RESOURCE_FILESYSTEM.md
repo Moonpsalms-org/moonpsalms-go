@@ -1,22 +1,27 @@
 # 虚拟资源文件系统设计草案
 
-本文档记录后台虚拟目录、S3 下载资源文件和私有只读 WebDAV 的当前设计方向。它补充 `ResourceRelease`、`DownloadMirror` 和对象存储模型，不替代现有资源模型。
+本文档记录后台虚拟目录、S3 下载资源文件和私有只读 WebDAV 的设计方向。它补充 `ResourceRelease`、`DownloadMirror` 和对象存储模型，不替代现有资源模型。
+
+当前范围分为两层：
+
+- MVP 阶段实现 `ResourceFileSet` / `ResourceFile` 的最小文件资产模型，用来记录对象存储下载文件和 `ResourceRelease` 的归属关系。
+- 后续迭代在这个模型上实现后台虚拟目录、WebDAV、命名模板和 S3 原始路径视图。
 
 ## 目标
 
-第一版目标是解决站长审阅和取回站内 S3 下载资源文件的问题：
+完整虚拟资源文件系统的目标是解决站长审阅和取回站内 S3 下载资源文件的问题：
 
 - 后台提供接近文件管理器的虚拟目录视图。
 - 私有 WebDAV 只读暴露同一套虚拟目录，方便从 S3 取回文件。
 - 虚拟目录只展示下载资源文件，例如游戏本体、补丁、OST、资料包、存档、MOD 和工具包。
-- 封面、图库、正文图片等 `MediaAsset` 不进入第一版虚拟资源目录。
+- 封面、图库、正文图片等 `MediaAsset` 不进入后续虚拟资源目录。
 - 百度网盘、夸克、磁链、自定义链接等外部分流不进入 WebDAV。
 
-非目标：
+MVP 阶段只实现底层文件资产模型，不实现完整虚拟目录和 WebDAV。完整虚拟资源文件系统的非目标：
 
-- 第一版不做 WebDAV 写入、移动、重命名或删除。
-- 第一版不把 S3 object key 当作人工维护目录。
-- 第一版不通过扫描 S3 路径反推业务归属。
+- 不做 WebDAV 写入、移动、重命名或删除。
+- 不把 S3 object key 当作人工维护目录。
+- 不通过扫描 S3 路径反推业务归属。
 
 ## 核心模型
 
@@ -42,16 +47,33 @@ ResourceRelease
   资源语义。表示某个作品下的一份资源发布项，例如 PC 官中本体、汉化补丁、OST、资料包。
 
 ResourceFileSet
-  站内 S3 下载文件包。表示一组属于同一资源发布项、需要一起审阅或取回的真实文件。
+  站内 S3 下载文件包。表示一组属于同一资源发布项、需要一起审阅、取回或作为对象存储下载入口目标的真实文件。
 
 ResourceFile
   单个 S3 object。保存 bucket、object_key、显示文件名、大小、checksum、content_type 和排序等信息。
 
 DownloadMirror
-  前台下载渠道。可以是百度网盘、夸克、磁链、自定义链接或 S3。
+  统一下载入口。可以是百度网盘、夸克、磁链、自定义链接或 S3。
 ```
 
-`ResourceFileSet` 独立存在，不作为 `DownloadMirror` 的内嵌子结构。S3 类型的 `DownloadMirror` 可以引用一个 `ResourceFileSet`，表示“把这组站内文件作为一个前台下载分流提供出去”。
+`DownloadMirror` 是统一下载入口模型。一个 `DownloadMirror` 始终表示一个下载入口，不同 provider 只影响这个入口如何解析。
+
+外部分流的 `DownloadMirror` 保存外部链接、提取码和其他 provider 所需信息。S3 / 对象存储类型的 `DownloadMirror` 不直接保存一组文件字段，而是必须引用且只引用一个 `ResourceFileSet`。
+
+`ResourceFileSet` 独立存在，不作为 `DownloadMirror` 的内嵌子结构。它是 S3 / 对象存储下载入口背后的文件包，不是链接本身。一个 `ResourceFileSet` 可以包含一个或多个 `ResourceFile`；即使对象存储分流只有一个文件，也必须通过 `ResourceFileSet -> ResourceFile` 表达。
+
+MVP 阶段只要求这套关系可以被后台录入和维护：
+
+```text
+ResourceRelease
+  -> ResourceFileSet
+  -> ResourceFile
+
+DownloadMirror(provider = s3)
+  -> ResourceFileSet
+```
+
+虚拟目录和 WebDAV 只是后续读取这套关系的展示 / 访问方式。
 
 ## 为什么 ResourceFileSet 独立
 
@@ -109,7 +131,7 @@ loose_files
   多个松散文件。
 ```
 
-第一版虚拟目录中，`ResourceFileSet` 建议始终显示为目录。即使文件包里只有一个 zip，也保持目录形态，避免后续增加说明文件或分卷时路径从文件变成目录。
+后续虚拟目录中，`ResourceFileSet` 建议始终显示为目录。即使文件包里只有一个 zip，也保持目录形态，避免后续增加说明文件或分卷时路径从文件变成目录。
 
 ## 状态设计
 
@@ -130,7 +152,7 @@ deleted_at / 回收站
   用于删除，不进入普通业务状态。
 ```
 
-`ResourceFileSet` 不使用 `publication_state`，因为它不是内容页或下载入口。第一版建议使用收紧后的文件可见性状态：
+`ResourceFileSet` 不使用 `publication_state`，因为它不是内容页或下载入口。MVP 阶段可先保存可见性状态并默认 `visible`，后续虚拟目录和 WebDAV 再完整使用这些状态做筛选。建议使用收紧后的文件可见性状态：
 
 ```text
 visible
@@ -186,7 +208,7 @@ S3 DownloadMirror 前台可展示，当且仅当：
   是否恢复关联 S3 DownloadMirror 由管理员确认
 ```
 
-第一版可先实现强约束：
+可以先实现强约束：
 
 - 引用 `hidden` 或 `rejected` 文件包的 S3 `DownloadMirror` 不允许前台展示。
 - 将文件包改为 `hidden` 或 `rejected` 时，自动禁用关联 S3 `DownloadMirror`。
@@ -272,7 +294,7 @@ S3 原始路径模式只用于后台排查和对账，不作为主要人工目�
 
 ## WebDAV 范围
 
-第一版 WebDAV：
+后续 WebDAV：
 
 - 仅管理员私有使用。
 - 只读。
@@ -285,7 +307,6 @@ S3 原始路径模式只用于后台排查和对账，不作为主要人工目�
 
 ## 待定问题
 
-- `ResourceFileSet` 是否需要独立的上传 / 校验状态，例如 pending_upload、uploaded、verified。
 - `ResourceFile` 是否需要保存 ETag、checksum 算法、last_modified 和 storage_provider。
 - WebDAV 是否需要单独的访问 token、IP 限制或 basic auth。
 - 命名模板的占位符和冲突处理规则。

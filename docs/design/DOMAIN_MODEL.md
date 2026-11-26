@@ -29,7 +29,7 @@ Work
 
 ResourceRelease
   某个 Work 下可下载、可维护、可分流的资源包或发布项。
-  可以是本体、DLC、补丁、资料包、OST、存档、MOD、工具等。
+  可以是本体的不同 release 版本、DLC、补丁、资料包、OST、存档、MOD、工具等。
 
 DownloadMirror
   某个 ResourceRelease 下的具体下载分流。
@@ -39,13 +39,15 @@ MediaAsset
   站内托管的媒体文件，例如封面、图库图片、正文图片。
 
 ExternalSourceRef
-  站内实体和外部站点条目之间的对应关系。
+  站内实体和外部数据源条目之间的对应关系。
+  可作为官方 / 购买链接的推导来源，但不承担前台链接展示策略。
 
 OfficialLink
-  正版购入链接或官方页面链接。
+  面向前台展示的正版购入链接或官方页面链接。
+  可由 ExternalSourceRef 派生，也可人工维护展示文案、排序、可见性和覆盖 URL。
 
 WorkRelation
-  Work 与 Work 之间的语义关系，例如同系列、衍生、原声集、资料集、合集、关联作品。
+  Work 与 Work 之间的语义关系，例如同系列、衍生、原声集、资料集、合集、关联作品，类似 bangumi 的条目关联。
 
 Tag
   标签。用于内容属性、玩法、题材、语言、平台等检索。
@@ -75,7 +77,11 @@ Submission
 
 ## 搜索对象
 
-搜索索引不应只索引 `Work`，也应索引重要的 `ResourceRelease`。
+搜索应支持多种一等搜索对象，至少包括 `Work` 和 `ResourceRelease`。这类似 VNDB 既可以搜索 VN 主体，也可以搜索 releases。
+
+`Work` 代表作品 / 内容主体，`ResourceRelease` 代表某个作品下可下载、可维护、可分流的具体资源发布项。两者都可以被搜索，但搜索范围、结果类型、展示字段和跳转目标应能区分。
+
+MVP 阶段底层可以共用同一套 `SearchDocument` 或 PostgreSQL 搜索表，通过 `entity_type` 区分来源；这不等于产品语义上只有一种混合搜索结果。
 
 ```text
 SearchDocument
@@ -88,30 +94,33 @@ SearchDocument
   release_kind
   tags
   excerpt
-  cover_image
+  thumbnail_image
   target_url
 ```
 
 规则：
 
-- `ResourceRelease` 可以作为搜索结果出现，但默认不一定拥有独立详情页。
-- 对没有独立 `Work` 的 OST、设定集、资料包等附属资源，搜索结果可以显示为“主作品名称 + 附属资源名称”。
-- 搜索结果中的封面优先使用 `ResourceRelease` 自己的图片；没有时回退到所属 `Work` 封面。
-- 点击附属资源搜索结果时，可以进入所属 `Work` 详情页并定位到对应资源区。
+- 搜索入口应能表达搜索范围，例如全部、作品、资源发布项。全部搜索可以按类型分组展示，避免 `Work` 和 `ResourceRelease` 在同一列表里语义混乱。
+- `Work` 搜索结果代表作品主体，目标通常是作品详情页。
+- `ResourceRelease` 可以作为搜索结果出现，但通常不会有独立详情页，点击 `ResourceRelease` 搜索结果时，可以进入所属 `Work` 详情页并定位到对应资源区。
+- `ResourceRelease` 搜索结果标题应优先使用资源发布项名称，并把主作品名称作为上下文展示，例如“OST / 资料包名称 + 主作品名称”。
+- 不应强制要求所有 `ResourceRelease` 都有独立封面或 banner，thumbnail_image 可为空
+- OST、设定集、资料包等有明确封面的 `ResourceRelease` 可以使用自己的缩略图；游戏本体、补丁、DLC、存档、MOD、工具等多数情况下可能没有独立图片，可以不展示图片，具体 UI 可以在无图、父 Work 封面回退、自有缩略图之间选择，但搜索模型不强制 release 必须具备图片。需要看日后的 UI 实现需求。
+- 搜索结果布局应允许无图列表形态，不应为了少数有独立图片的 release 强制使用大图 banner 或封面卡片。
 
 ## 状态维度
 
-状态设计采用“统一状态维度，不强行统一所有状态值”的原则。
+`Work`、`ResourceRelease` 和 `DownloadMirror` 的生命周期状态应按语义拆分维度，不把所有含义塞进一个笼统的 `status` 字段。
 
-不建议给所有实体都塞一个笼统的 `status` 字段。更合适的是区分：
+核心维度：
 
-- 发布状态：对象是否进入前台展示流程。候选概念名为 `publication_state`。
-- 可用状态：资源或分流当前是否可用。候选概念名为 `availability_state` 或可用性覆盖标记。
-- 删除状态：不进入业务状态，候选实现方式是 `deleted_at`、回收站或类似软删除机制。
+- 发布状态：对象是否进入前台展示流程，用于 `Work` 和 `ResourceRelease`。候选概念名为 `publication_state`。
+- 可用状态：资源或分流当前是否可用，用于 `DownloadMirror`，以及 `ResourceRelease` 的维护 / 补档覆盖。候选概念名为 `availability_state` 或可用性覆盖标记。
+- 删除状态：不进入普通业务状态，作为独立数据操作处理。候选实现方式是 `deleted_at`、回收站或类似软删除机制。
 
 ## Work 生命周期
 
-`Work` 第一版业务状态暂定为：
+`Work` 第一版发布状态暂定为：
 
 ```text
 draft

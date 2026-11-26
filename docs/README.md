@@ -19,7 +19,7 @@
 ## 决策文档
 
 - [技术栈 RFC](decisions/TECH_STACK_RFC.md)：技术选型待评估项和后续 RFC 入口。
-- [ADR 目录](adr/README.md)：已经接受的关键架构决策记录。
+- [ADR 目录](adr/)：已经接受的关键架构决策记录。
 
 ## 规划备忘录
 

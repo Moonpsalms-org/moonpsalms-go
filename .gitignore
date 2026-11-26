@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# VitePress generated files
+docs/.vitepress/.temp/
+docs/.vitepress/cache/
+docs/.vitepress/dist/
+
+# Local project files
+TODOs.md
+
+# Local development tool state
+/.pi/tasks/
+
+# Operating system files
+.DS_Store

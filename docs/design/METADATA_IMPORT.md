@@ -61,7 +61,17 @@ Work 1001 -> Bangumi subject 123456
 
 ## 正版购入链接
 
-正版购入链接应独立管理，不应只混在外部 ID 中。
+正版购入链接应独立管理，但不应要求管理员重复录入已经能从外部 ID 稳定推导出的链接。
+
+边界：
+
+- `ExternalSourceRef` 记录身份映射，例如“这个 `Work` 对应 Steam app 2550000”或“对应 DLsite RJxxxxxx”。
+- `OfficialLink` 记录前台展示入口，例如“Steam 购买”“DLsite 购买”“官网”。
+- 对 Steam、DLsite、BOOTH、FANZA 等有稳定 URL 规则的来源，后台可以从 `ExternalSourceRef` 派生默认 `OfficialLink`。
+- 如果派生链接已经满足展示需求，管理员不需要再手动填写一条重复的正版链接。
+- 当需要自定义展示文案、地区 / 语言版本、排序、可见性、推荐状态，或外部来源的默认 URL 不适合前台展示时，再创建或覆盖 `OfficialLink`。
+- 没有对应外部 ID 的官网、活动页、发行商页面、特殊商店页等，仍应作为独立 `OfficialLink` 手动维护。
+- 删除或停用 `ExternalSourceRef` 时，系统不应无提示删除人工维护过的 `OfficialLink`。派生链接和人工覆盖链接需要能区分来源。
 
 候选来源：
 

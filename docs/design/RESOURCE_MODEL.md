@@ -156,17 +156,26 @@ not_applicable
 
 ## DownloadMirror 核心原则
 
-- 下载分流是可运营对象，不是正文里的链接。
+- `DownloadMirror` 是统一下载入口模型，也是可运营对象，不是正文里的链接。
 - 一个 `ResourceRelease` 可以有多个 `DownloadMirror`。
+- 一个 `DownloadMirror` 表示一个下载入口。不同 provider 只影响这个入口如何解析。
 - 所有 `DownloadMirror` 在数据层平级挂在同一个 `ResourceRelease` 下。
 - 前台展示时可以按来源、推荐状态、排序值和可用状态组织。
 - 后台需要支持批量新增、批量替换、批量标记失效、按来源过滤等操作，以解决多网盘维护成本高的问题。
+
+provider 规则：
+
+- 外部网盘、磁链、自定义链接、官方资源盘等 `DownloadMirror` 保存外部链接、提取码和其他 provider 所需信息。
+- S3 / 对象存储类型的 `DownloadMirror` 不直接保存一组文件字段，而是引用一个 `ResourceFileSet`。
+- 一个 S3 / 对象存储 `DownloadMirror` 必须引用且只引用一个 `ResourceFileSet`。
+- 一个 `ResourceFileSet` 可以包含一个或多个 `ResourceFile`。即使对象存储分流只有一个文件，也必须通过 `ResourceFileSet -> ResourceFile` 表达。
+- `ResourceFileSet` 是对象存储下载入口背后的文件包，不是外部链接本身。
 
 ## DownloadMirror 信息
 
 - 所属 `ResourceRelease`。
 - 来源平台。
-- 下载链接。
+- 下载链接。对象存储类型可以由引用的 `ResourceFileSet` 派生或生成，不必保存裸外链。
 - 提取码，可选。
 - 解压密码覆盖，可选。
 - 文件大小。
@@ -177,6 +186,7 @@ not_applicable
 待设计：
 
 - 文件大小使用字符串、结构化数值，还是两者同时保存。
+- S3 / 对象存储类型 `DownloadMirror` 的展示链接是实时签名生成、后台生成，还是由下载服务间接转发。
 - 解压密码是放在 `ResourceRelease` 默认值上，还是每个 `DownloadMirror` 都独立维护，或两者组合。
 - 分流可用状态和前后台展示状态如何映射。
 - 失效检测第一版是否实现，还是只预留字段和手动标记能力。

@@ -11,7 +11,7 @@
 - [媒体资源设计](../design/MEDIA_ASSET.md)：`MediaAsset`、对象存储上传、清理规则和图片分级。
 - [外部元数据导入设计](../design/METADATA_IMPORT.md)：数据源分工、`ExternalSourceRef`、多语言介绍、导入记录和 NSFW 推导。
 - [技术栈 RFC](../decisions/TECH_STACK_RFC.md)：技术选型待评估项和后续 RFC 入口。
-- [ADR 目录](../adr/README.md)：后续记录已经接受的关键架构决策。
+- [ADR 目录](../adr/)：后续记录已经接受的关键架构决策。
 
 后续约定：
 
@@ -299,12 +299,17 @@ WorkRelation
 
 搜索索引方向：
 
-- 搜索索引不应只索引 `Work`，也应索引重要的 `ResourceRelease`。
+- 搜索应支持多种一等搜索对象，至少包括 `Work` 和 `ResourceRelease`。这类似 VNDB 既可以搜索 VN 主体，也可以搜索 releases。
+- `Work` 代表作品 / 内容主体，`ResourceRelease` 代表某个作品下可下载、可维护、可分流的具体资源发布项。两者都可以被搜索，但搜索范围、结果类型、展示字段和跳转目标应能区分。
+- MVP 阶段底层可以共用同一套 `SearchDocument` 或 PostgreSQL 搜索表，通过 `entity_type` 区分来源；这不等于产品语义上只有一种混合搜索结果。
+- 搜索入口应能表达搜索范围，例如全部、作品、资源发布项。全部搜索可以按类型分组展示，避免 `Work` 和 `ResourceRelease` 在同一列表里语义混乱。
+- `Work` 搜索结果代表作品主体，目标通常是作品详情页。
 - `ResourceRelease` 可以作为搜索结果出现，但默认不一定拥有独立详情页。
-- 对没有独立 `Work` 的 OST、设定集、资料包等附属资源，搜索结果可以显示为“主作品名称 + 附属资源名称”。
-- 搜索结果中的封面优先使用 `ResourceRelease` 自己的图片；没有时回退到所属 `Work` 封面。
-- 如果 `ResourceRelease` 的说明正文中包含图片，可以评估提取首图作为结果图，但需要后续设计图片来源、安全过滤和缓存规则。
-- 点击附属资源搜索结果时，可以进入所属 `Work` 详情页并定位到对应资源区。
+- `ResourceRelease` 搜索结果标题应优先使用资源发布项名称，并把主作品名称作为上下文展示，例如“OST / 资料包名称 + 主作品名称”。
+- `thumbnail_image` 是可选缩略图，不应强制要求所有 `ResourceRelease` 都有独立封面或 banner。
+- OST、设定集、资料包等有明确封面的 `ResourceRelease` 可以使用自己的缩略图；游戏本体、补丁、DLC、存档、MOD、工具等多数情况下可能没有独立图片，可以不展示图片，或在具体 UI 中选择回退到所属 `Work` 封面。
+- 搜索结果布局应允许无图列表形态，不应为了少数有独立图片的 release 强制使用大图 banner 或封面卡片。
+- 点击 `ResourceRelease` 搜索结果时，可以进入所属 `Work` 详情页并定位到对应资源区。
 
 搜索文档草案：
 
@@ -319,7 +324,7 @@ SearchDocument
   release_kind
   tags
   excerpt
-  cover_image
+  thumbnail_image
   target_url
 ```
 
@@ -723,13 +728,11 @@ NSFW 与媒体分级草案：
 
 Work 生命周期与删除策略草案：
 
-- 这里先讨论业务状态，不提前锁定最终代码字段名、数据库列名或枚举值。
-- 状态设计采用“统一状态维度，不强行统一所有状态值”的原则。
-- 不建议给所有实体都塞一个笼统的 `status` 字段。更合适的是区分发布状态、可用状态和删除状态。
-- 发布状态表示对象是否进入前台展示流程。候选概念名为 `publication_state`。
-- 可用状态表示资源或分流当前是否可用。候选概念名为 `availability_state` 或可用性覆盖标记。
-- 删除状态不进入业务状态，候选实现方式是 `deleted_at`、回收站或类似软删除机制。
-- `Work` 第一版业务状态暂定为 `draft`、`published`、`taken_down`。
+- `Work`、`ResourceRelease` 和 `DownloadMirror` 的生命周期状态应按语义拆分维度，不把所有含义塞进一个笼统的 `status` 字段。
+- 发布状态表示对象是否进入前台展示流程，用于 `Work` 和 `ResourceRelease`。候选概念名为 `publication_state`。
+- 可用状态表示资源或分流当前是否可用，用于 `DownloadMirror`，以及 `ResourceRelease` 的维护 / 补档覆盖。候选概念名为 `availability_state` 或可用性覆盖标记。
+- 删除状态不进入普通业务状态，作为独立数据操作处理。候选实现方式是 `deleted_at`、回收站或类似软删除机制。
+- `Work` 第一版发布状态暂定为 `draft`、`published`、`taken_down`。
 - `draft` 表示草稿。后台可见，允许信息不完整，允许没有 `ResourceRelease`。适用于新建、导入元数据、编辑中、未完成发布检查等场景。
 - `published` 表示已公开。普通用户可访问，进入列表、搜索和站内展示。资源站型 `Work` 发布时必须通过校验，至少有一条可用 `ResourceRelease`。
 - `taken_down` 表示已下架。后台保留，普通用户不可正常访问，可在整改、补档或风险解除后重新发布。适用于版权风险、违规、误发布、资源长期不可维护、站长主动撤下等场景。
