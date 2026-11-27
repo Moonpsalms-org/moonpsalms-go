@@ -1,34 +1,36 @@
-# Moonpsalms 文档索引
+# Moonpsalms-go 文档索引
 
-本文档是项目文档入口。早期讨论记录仍保留在 `planning` 目录，已稳定内容逐步提炼到 `product`、`design`、`decisions` 和 `adr`。
+本目录维护 Moonpsalms-go 的产品范围、领域设计、架构决策和开发规划。当前仓库尚未编写后端或前端业务代码，文档记录的是已确认的设计要求与待明确议题，不代表对应功能已实现或已上线。
+
+每条规则只在主要文档中完整说明，其他文档只给必要摘要和链接。按推荐阅读顺序浏览可从[文档首页](./index.md)进入。
 
 ## 产品文档
 
-- [PRD](product/PRD.md)：产品目标、用户范围、第一版功能边界和阶段规划。
-- [MVP 范围](product/MVP_SCOPE.md)：第一版可上线产品的最小范围、非目标和完成标准。
+- [产品需求文档](./product/PRD.md)：产品定位、目标用户、内容频道原则和权限演进规划。
+- [MVP 范围](./product/MVP_SCOPE.md)：第一版最小可上线范围、暂不包含项、完成标准和范围判断纪律。
 
 ## 设计文档
 
-- [领域模型设计](design/DOMAIN_MODEL.md)：核心实体、对象关系、状态维度和删除策略。
-- [资源模型设计](design/RESOURCE_MODEL.md)：`ResourceRelease`、`DownloadMirror`、资源分类、分流和批量维护。
-- [虚拟资源文件系统设计草案](design/VIRTUAL_RESOURCE_FILESYSTEM.md)：`ResourceFileSet`、`ResourceFile`、后台虚拟目录和私有只读 WebDAV。
-- [后台发布工作流设计](design/PUBLISHING_WORKFLOW.md)：站长发布、导入、上传、发布校验和发布后维护流程。
-- [媒体资源设计](design/MEDIA_ASSET.md)：`MediaAsset`、对象存储上传、清理规则和图片分级。
-- [外部元数据导入设计](design/METADATA_IMPORT.md)：数据源分工、`ExternalSourceRef`、多语言介绍、导入记录和 NSFW 推导。
+- [领域模型设计](./design/DOMAIN_MODEL.md)：核心实体职责与命名约束、作品与资源归属边界、搜索对象、状态维度和删除策略。
+- [资源模型设计](./design/RESOURCE_MODEL.md)：资源发布项分类维度、本地化与语言联动、下载分流来源和批量维护要求。
+- [虚拟资源文件系统设计](./design/VIRTUAL_RESOURCE_FILESYSTEM.md)：站内对象存储文件包、可见性与删除联动，以及后续虚拟目录与私有只读 WebDAV 规划。
+- [后台发布工作流设计](./design/PUBLISHING_WORKFLOW.md)：混合管理入口、发布流程、发布校验、最后可用资源拦截和发布后维护。
+- [媒体资源设计](./design/MEDIA_ASSET.md)：对象存储托管、直传与外部导入、引用与清理规则、对账和图片分级。
+- [外部元数据导入设计](./design/METADATA_IMPORT.md)：数据源分工、外部来源引用、多语言介绍、导入覆盖、作品分级推导和官方购入链接。
 
 ## 决策文档
 
-- [技术栈 RFC](decisions/TECH_STACK_RFC.md)：技术选型待评估项和后续 RFC 入口。
-- [ADR 目录](adr/)：已经接受的关键架构决策记录。
+- [技术栈 RFC](./decisions/TECH_STACK_RFC.md)：已收敛的技术栈结论、评估维度、关键取舍和待定技术项。
+- [架构决策记录目录](./adr/index.md)：已接受的九项核心架构决策及其影响。
 
-## 规划备忘录
+## 规划与开发
 
-- [项目规划备忘录](planning/PROJECT_NOTES.md)：历史上下文、临时想法、共识来源和待决策问题。
-- [个人开发者工作流](planning/SOLO_DEV_WORKFLOW.md)：从范围冻结、技术选型、实现计划、开发、上线到迭代的推荐流程。
-- [待办点](planning/TODO_POINT.md)：尚未整理进正式文档的零散问题。
+- [个人开发者工作流](./planning/SOLO_DEV_WORKFLOW.md)：本地文档站点操作、开发切片推进节奏、上线前核验和上线后迭代顺序。
+- [项目规划备忘录](./planning/PROJECT_NOTES.md)：前期背景、参考项目观察与历史讨论脉络，不作为现行规则依据。
+- [待专项评估问题](./planning/TODO_POINT.md)：等待后续专项设计的零散问题。
 
-## 使用约定
+## 维护约定
 
-- 新想法尚未成熟时，先记录在规划备忘录。
-- 形成共识后，迁移或同步到对应正式文档。
-- 技术方案比较先写 RFC，最终决策再沉淀为 ADR。
+- 尚未定稿的想法先记入规划目录，形成共识后再迁入对应正式文档。
+- 新决定取代旧条款时直接替换旧内容，并同步相关文档，避免留下两套冲突口径。
+- 技术比较通过 RFC 收敛，最终拍板的架构取舍沉淀到架构决策记录。

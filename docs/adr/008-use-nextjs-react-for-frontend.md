@@ -1,42 +1,27 @@
-# ADR-008: 使用 Next.js 和 React 构建前端
+# ADR-008：使用 Next.js 和 React 构建前端
 
-## Status
+## 状态
 
-Accepted
+已接受。
 
-## Context
+## 背景
 
-项目采用前后端分离。前台需要首页、频道页、作品详情页、图库、资源区、下载分流展示、SEO、Open Graph 和 NSFW noindex 等能力。后台需要处理作品编辑、媒体管理、资源发布项维护、分流批量操作和状态反馈。
+在前后端分离架构下，资源站前台需要提供首页、主频道页、作品详情页、图库展示和下载分流区，同时满足搜索引擎收录（SEO）、Open Graph 分享预览以及成人向内容禁止索引（noindex）的要求；后台则需要高效的表单编辑、资源维护与批量操作反馈。对比候选方案：纯客户端单页应用（SPA）不利于公开页 SEO 与分享预览；Nuxt 与 Vue 上手友好，但 React 与 Next.js 在组件生态、资料密度、同类参考项目和 AI 代理辅助开发稳定性方面更具优势。
 
-候选方案包括 Next.js / React、Nuxt / Vue 和纯 Vite SPA。Vue / Nuxt 学习曲线较友好，也具备 SSR 能力；React / Next.js 的生态、资料密度、组件库、AI agent 支持和同类项目参考更强。纯 SPA 对资源站公开页面的 SEO 和分享预览不够理想。
+## 决定
 
-## Decision
+前端工程统一采用 Next.js、React 与 TypeScript，并按前后台场景区分渲染策略：
 
-前端使用 Next.js + React + TypeScript。
+- 前台公开页面采用服务端渲染（SSR）或服务端可控渲染，负责标题、简介、封面、Open Graph 与成人向页面防索引控制。
+- 后台管理页面放在同一前端工程内，可采用客户端渲染（CSR）或混合渲染，不强制服务端渲染。
+- 前台与后台均通过 Go 后端接口读取和维护业务数据。
 
-约定：
+## 影响
 
-- 前台公开页面需要 SSR 或服务端可控渲染。
-- 后台管理页面可以使用 CSR 或混合渲染，不强制 SSR。
-- 前端通过 Go API 读取和维护数据。
-- 前台需要支持标题、简介、封面、Open Graph、noindex 等 SEO / 合规控制。
+- **收益**：满足资源站公开页面的 SEO 和分享预览需求，生态成熟、AI 辅助排错与生成质量较高，TypeScript 也能提升接口类型和复杂表单代码的可维护性。
+- **代价**：需要同时维护 Go 后端与 TypeScript 前端两套工程及前后端接口契约，开发者也需掌握 Next.js 服务端组件与客户端组件的边界。
 
-## Consequences
-
-好处：
-
-- 适合资源站公开页面的 SEO、详情页和频道页。
-- React / Next.js 生态成熟，AI agent 生成和排错资料更多。
-- 与 TouchGal / OtoAme 等参考项目的技术方向更接近。
-- TypeScript 可以提升前端接口和表单代码的可维护性。
-
-代价：
-
-- 需要同时维护 Go 后端和 TypeScript 前端两套工程。
-- React / Next.js 有学习成本，尤其是 server / client component 边界。
-- 前后端接口契约需要额外维护。
-
-## References
+## 参考
 
 - [技术栈 RFC](../decisions/TECH_STACK_RFC.md)
 - [MVP 范围](../product/MVP_SCOPE.md)

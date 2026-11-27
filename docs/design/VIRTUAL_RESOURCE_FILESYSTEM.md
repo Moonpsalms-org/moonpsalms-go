@@ -1,313 +1,80 @@
-# 虚拟资源文件系统设计草案
+# 虚拟资源文件系统设计
 
-本文档记录后台虚拟目录、S3 下载资源文件和私有只读 WebDAV 的设计方向。它补充 `ResourceRelease`、`DownloadMirror` 和对象存储模型，不替代现有资源模型。
+本文档定义站内对象存储下载文件的文件包资产模型、可见性与删除联动规则，以及后续面向管理员的虚拟目录和私有只读 WebDAV 规划。本文补充[资源模型设计](./RESOURCE_MODEL.md)中的对象存储分流，不替代现有资源模型。
 
-当前范围分为两层：
+## 分阶段实施边界
 
-- MVP 阶段实现 `ResourceFileSet` / `ResourceFile` 的最小文件资产模型，用来记录对象存储下载文件和 `ResourceRelease` 的归属关系。
-- 后续迭代在这个模型上实现后台虚拟目录、WebDAV、命名模板和 S3 原始路径视图。
+站内文件资产能力分为两层，先落实底座再叠加访问视图：
 
-## 目标
+- **第一版（MVP）必须落地**：建立文件包（`ResourceFileSet`）和资源文件（`ResourceFile`）最小模型，将站内对象存储下载文件明确归属到资源发布项，并在后台资源发布项下支持基础录入、维护和可见性保存（默认可见）。
+- **后续迭代再实现**：基于同一套数据库关系提供后台虚拟文件管理器、管理员私有只读 WebDAV、自定义目录命名模板以及用于排查的对账原始路径视图。
 
-完整虚拟资源文件系统的目标是解决站长审阅和取回站内 S3 下载资源文件的问题：
+以下范围在完整版本中也明确不做：
 
-- 后台提供接近文件管理器的虚拟目录视图。
-- 私有 WebDAV 只读暴露同一套虚拟目录，方便从 S3 取回文件。
-- 虚拟目录只展示下载资源文件，例如游戏本体、补丁、OST、资料包、存档、MOD 和工具包。
-- 封面、图库、正文图片等 `MediaAsset` 不进入后续虚拟资源目录。
-- 百度网盘、夸克、磁链、自定义链接等外部分流不进入 WebDAV。
+- 不支持通过 WebDAV 执行写入、移动、重命名或删除操作。
+- 不把对象存储的对象路径（object key）当作人工维护目录，也不通过扫描对象存储路径反推文件的业务归属。
+- 封面、图库和正文图片等媒体资产（`MediaAsset`）不进入虚拟资源目录和 WebDAV；百度网盘、夸克、磁链等外部分流同样不进入 WebDAV。
 
-MVP 阶段只实现底层文件资产模型，不实现完整虚拟目录和 WebDAV。完整虚拟资源文件系统的非目标：
+## 核心资产模型与独立原因
 
-- 不做 WebDAV 写入、移动、重命名或删除。
-- 不把 S3 object key 当作人工维护目录。
-- 不通过扫描 S3 路径反推业务归属。
+虚拟目录和只读 WebDAV 的唯一事实来源是数据库中的结构化资源关系：作品下有资源发布项，资源发布项下可维护多个文件包，每个文件包下包含一个或多个真实资源文件；对象存储类型的下载分流通过引用单个文件包来对外提供下载入口。
 
-## 核心模型
+文件包与资源文件的职责分别为：
 
-虚拟资源文件系统使用结构化资源模型作为事实来源：
+- **文件包（`ResourceFileSet`）**：表示归属于同一资源发布项、需要一起审阅、取回或作为对象存储下载目标的一组站内真实文件。文件包用于区分单文件、分卷压缩包、逻辑目录包和多个松散文件，至少记录显示名称、文件包形态、排序和可见性状态。
+- **资源文件（`ResourceFile`）**：表示对象存储中的单个真实文件，至少记录存储桶（bucket）、对象路径（object key）、显示文件名、文件大小、校验值、内容类型和排序。
 
-```text
-Work
-  ResourceRelease
-    ResourceFileSet
-      ResourceFile
+文件包独立建模而非内嵌进下载分流，原因在于两者生命周期不同：
 
-    DownloadMirror
-      provider = s3 时引用 ResourceFileSet
-```
+- 同一批站内文件不会因对外暴露方式不同而被重复登记。
+- 后台审阅、私有 WebDAV 取回和对象存储对账不依赖前台是否存在有效下载分流。
+- 下载分流模型不必混入大量仅对象存储才使用的文件元数据。
+- 文件上传、校验和审阅可在创建前台下载入口之前完成。
 
-职责划分：
+即便某条对象存储分流背后只有一个压缩包，也必须通过「下载分流引用文件包，文件包包含单个资源文件」表达；在后续虚拟目录中，文件包统一展示为目录形态，以免日后补充说明文件或分卷时路径从文件变成目录。
 
-```text
-Work
-  作品 / 内容主体。
+## 文件包可见性与分流联动
 
-ResourceRelease
-  资源语义。表示某个作品下的一份资源发布项，例如 PC 官中本体、汉化补丁、OST、资料包。
+文件包不是前台内容页，不使用作品的发布状态，而是使用独立的文件可见性状态：
 
-ResourceFileSet
-  站内 S3 下载文件包。表示一组属于同一资源发布项、需要一起审阅、取回或作为对象存储下载入口目标的真实文件。
+| 文件包可见性状态 | 后台虚拟目录 | 私有只读 WebDAV | 适用场景 |
+| --- | --- | --- | --- |
+| 可见 | 默认显示 | 默认显示 | 正常可供前台分流引用和管理员取回的文件包。 |
+| 已隐藏 | 切换筛选后可查看 | 默认不显示 | 管理员临时整理、暂不暴露、旧资源归档或暂停分发，但文件本身仍可信。 |
+| 已拒绝 | 切换筛选后可查看 | 默认不显示 | 界面可标注为「脏资源 / 已拒绝」，用于上传错误、文件损坏、分卷缺失、内容不符、重复污染或来源不可信的文件包。 |
 
-ResourceFile
-  单个 S3 object。保存 bucket、object_key、显示文件名、大小、checksum、content_type 和排序等信息。
+系统不在下载分流上复制保存文件包可见性状态，防止双写不一致；对象存储分流是否允许在前台展示由读取规则实时派生：
 
-DownloadMirror
-  统一下载入口。可以是百度网盘、夸克、磁链、自定义链接或 S3。
-```
+- **外部下载分流**：仅当自身可用状态为正常可用，且所属资源发布项处于已公开且非维护状态时，前台才展示。
+- **对象存储下载分流**：除满足上述条件外，还必须满足所引用的文件包处于可见状态。
 
-`DownloadMirror` 是统一下载入口模型。一个 `DownloadMirror` 始终表示一个下载入口，不同 provider 只影响这个入口如何解析。
+管理员变更文件包状态时遵守以下安全联动约束，避免误把曾隐藏或拒绝的文件重新公开：
 
-外部分流的 `DownloadMirror` 保存外部链接、提取码和其他 provider 所需信息。S3 / 对象存储类型的 `DownloadMirror` 不直接保存一组文件字段，而是必须引用且只引用一个 `ResourceFileSet`。
+- 将文件包设为已隐藏或已拒绝时，系统自动停用所有关联的对象存储下载分流，并使这些分流在前台不可展示。
+- 管理员也可以在后台执行组合动作，一步完成停用对象存储分流并隐藏对应文件包。
+- 将文件包恢复为可见时，系统不自动重新启用关联的对象存储下载分流，必须由管理员人工核对后显式恢复。
 
-`ResourceFileSet` 独立存在，不作为 `DownloadMirror` 的内嵌子结构。它是 S3 / 对象存储下载入口背后的文件包，不是链接本身。一个 `ResourceFileSet` 可以包含一个或多个 `ResourceFile`；即使对象存储分流只有一个文件，也必须通过 `ResourceFileSet -> ResourceFile` 表达。
+## 删除下载分流时的文件保留规则
 
-MVP 阶段只要求这套关系可以被后台录入和维护：
+删除下载分流默认只移除前台下载入口，不删除文件包或真实资源文件，也不自动改变文件包可见性状态。因为站长移除某个前台入口后，可能仍需在后台目录或 WebDAV 中取回原文件；真实存储文件的物理删除必须由独立清理流程完成，不得由删除分流隐式触发。
 
-```text
-ResourceRelease
-  -> ResourceFileSet
-  -> ResourceFile
+具体行为如下：
 
-DownloadMirror(provider = s3)
-  -> ResourceFileSet
-```
+- **删除外部分流**：完全不影响站内文件包。
+- **删除对象存储分流**：默认仅删除或软删除该下载入口，文件包保持原有可见性状态。后台可同时提供显式联动选项，供管理员按需选择「仅删除分流」「删除分流并隐藏文件包」或「删除分流并拒绝文件包」。
+- **无分流引用的文件包**：当文件包不再被任何对象存储分流引用时，它作为「仅后台文件包」继续保留。后台管理与后续虚拟目录须支持筛选这类文件包，方便站长决定继续保留、重新建立分流、隐藏、拒绝或送入文件清理流程。
 
-虚拟目录和 WebDAV 只是后续读取这套关系的展示 / 访问方式。
+## 后续虚拟目录与只读 WebDAV 规划
 
-## 为什么 ResourceFileSet 独立
+以下能力属于第一版之后的迭代规划，依赖上述文件资产模型：
 
-`ResourceFileSet` 表示站内真实文件资产，`DownloadMirror` 表示前台下载入口。两者相关但生命周期不同。
+- **虚拟目录生成**：目录层级完全由数据库字段动态组装，不等同于对象存储原始路径，默认按「作品主频道、作品显示名、资源展示分组、资源发布项显示名、文件包显示名、资源显示文件名」逐层展开。后续可切换不同命名模板（如资源站默认模式、月谣命名模式），并提供仅用于后台排查和对账的对象存储原始路径视图。
+- **私有只读 WebDAV**：仅限管理员认证访问且严格只读，默认只暴露可见状态的文件包，读取文件时由虚拟路径解析到对应资源文件再转发或读取真实对象。已隐藏或已拒绝的文件包只在后台筛选视图中出现，不暴露给默认 WebDAV 视图。
 
-独立建模可以避免：
+## 待明确
 
-- 同一批 S3 文件因不同下载出口被重复建模。
-- WebDAV、后台审阅、S3 对账被绑定到前台下载入口。
-- `DownloadMirror` 混入大量仅 S3 文件需要的字段。
-- 文件上传、校验、审阅阶段必须先存在前台分流。
+以下细节待进入对应实现阶段前确定：
 
-推荐关系：
-
-```text
-DownloadMirror
-  provider = s3
-  resource_file_set_id = ...
-```
-
-外部分流不引用 `ResourceFileSet`。
-
-## 文件包和分卷
-
-一个 `ResourceRelease` 可以有多个 `ResourceFileSet`。一个 `ResourceFileSet` 可以包含一个或多个 `ResourceFile`。
-
-示例：
-
-```text
-Work: Agal
-  ResourceRelease: PC 官中本体
-    ResourceFileSet: [PC][官中]Agal
-      ResourceFile: Agal.part1.rar
-      ResourceFile: Agal.part2.rar
-      ResourceFile: Agal.part3.rar
-
-  ResourceRelease: 汉化补丁
-    ResourceFileSet: 汉化补丁 v1.2
-      ResourceFile: patch.zip
-```
-
-`ResourceFileSet` 可以描述：
-
-```text
-single_file
-  单文件资源。
-
-multi_part_archive
-  分卷压缩包。
-
-directory_bundle
-  逻辑目录包。
-
-loose_files
-  多个松散文件。
-```
-
-后续虚拟目录中，`ResourceFileSet` 建议始终显示为目录。即使文件包里只有一个 zip，也保持目录形态，避免后续增加说明文件或分卷时路径从文件变成目录。
-
-## 状态设计
-
-状态命名应和现有文档保持一致，避免为每个实体发明一套完全不同的状态。
-
-现有状态维度：
-
-```text
-publication_state
-  draft / published / taken_down
-  用于 Work 和 ResourceRelease，表示是否进入前台展示流程。
-
-availability_state
-  active / broken / disabled
-  用于 DownloadMirror，表示分流是否可用或是否暂停展示。
-
-deleted_at / 回收站
-  用于删除，不进入普通业务状态。
-```
-
-`ResourceFileSet` 不使用 `publication_state`，因为它不是内容页或下载入口。MVP 阶段可先保存可见性状态并默认 `visible`，后续虚拟目录和 WebDAV 再完整使用这些状态做筛选。建议使用收紧后的文件可见性状态：
-
-```text
-visible
-  文件包可在后台虚拟目录和私有 WebDAV 默认视图中显示。
-
-hidden
-  管理员主动隐藏文件包。适用于临时整理、暂不暴露、旧资源归档或 S3 分流暂停但文件本身仍可信的情况。
-  WebDAV 默认不显示，后台可切换查看。
-
-rejected
-  文件包被判定为脏资源、错误资源或不应继续使用。适用于上传错文件、文件损坏、分卷不完整、内容不匹配、重复污染或来源不可信的情况。
-  WebDAV 默认不显示，后台可切换查看并处理。
-```
-
-暂不使用 `dirty` 作为正式状态名，避免语义口语化。文案中可以把 `rejected` 显示为“脏资源 / 已拒绝”。
-
-## DownloadMirror 和 ResourceFileSet 状态关系
-
-不要在 `DownloadMirror` 里复制一份 `ResourceFileSet.visibility_state`。复制状态容易出现双写不一致。
-
-S3 分流应通过引用读取文件包状态：
-
-```text
-S3 DownloadMirror 前台可展示，当且仅当：
-  DownloadMirror.availability_state = active
-  ResourceFileSet.visibility_state = visible
-  所属 ResourceRelease 满足发布和可用性规则
-```
-
-外部分流不受 `ResourceFileSet.visibility_state` 影响，因为它们不引用站内 S3 文件包：
-
-```text
-外部 DownloadMirror 前台可展示，当且仅当：
-  DownloadMirror.availability_state = active
-  所属 ResourceRelease 满足发布和可用性规则
-```
-
-因此 `DownloadMirror 状态 + ResourceFileSet 状态` 不是两个互相复制的字段，而是读取模型中的派生规则。
-
-后台操作可以提供联动动作：
-
-```text
-隐藏 S3 分流并隐藏文件包
-  将 DownloadMirror.availability_state 设为 disabled
-  将 ResourceFileSet.visibility_state 设为 hidden
-
-拒绝文件包
-  将 ResourceFileSet.visibility_state 设为 rejected
-  所有关联 S3 DownloadMirror 派生为不可展示
-
-恢复文件包
-  将 ResourceFileSet.visibility_state 设为 visible
-  是否恢复关联 S3 DownloadMirror 由管理员确认
-```
-
-可以先实现强约束：
-
-- 引用 `hidden` 或 `rejected` 文件包的 S3 `DownloadMirror` 不允许前台展示。
-- 将文件包改为 `hidden` 或 `rejected` 时，自动禁用关联 S3 `DownloadMirror`。
-- 将文件包恢复为 `visible` 时，不自动恢复 `DownloadMirror`，由管理员显式恢复。
-
-这样可以避免意外把曾经隐藏或拒绝的资源重新公开。
-
-## 删除 DownloadMirror 时的虚拟目录行为
-
-删除 `DownloadMirror` 默认只删除下载入口，不删除 `ResourceFileSet` 或 `ResourceFile`。
-
-原因：
-
-- 虚拟目录和 WebDAV 的事实来源是 `ResourceFileSet.visibility_state`，不是 `DownloadMirror` 是否存在。
-- 删除前台下载入口不一定表示站内文件应被删除或隐藏。
-- 站长可能只是移除一个 S3 前台入口，但仍需要在后台目录或 WebDAV 中取回文件。
-- 真实 S3 文件删除应走单独的文件清理流程，不能由删除下载入口隐式触发。
-
-默认规则：
-
-```text
-删除外部 DownloadMirror
-  不影响 ResourceFileSet。
-
-删除 S3 DownloadMirror
-  删除或软删除这个下载入口。
-  不改变 ResourceFileSet.visibility_state。
-  该文件包仍按自身 visibility_state 决定是否出现在后台虚拟目录和 WebDAV 中。
-```
-
-后台可以提供显式联动选项：
-
-```text
-只删除 S3 分流
-  文件包保持 visible / hidden / rejected 原状态。
-
-删除 S3 分流并隐藏文件包
-  将 ResourceFileSet.visibility_state 设为 hidden。
-
-删除 S3 分流并拒绝文件包
-  将 ResourceFileSet.visibility_state 设为 rejected。
-```
-
-如果一个 `ResourceFileSet` 不再被任何 S3 `DownloadMirror` 引用，它仍然可以作为“仅后台文件包”存在。后台虚拟目录应能筛选这类文件包，便于站长判断是继续保留、重新创建 S3 分流、隐藏、拒绝，还是进入后续清理流程。
-
-## 虚拟目录规则
-
-虚拟目录从数据库字段生成，不等同于 S3 object key。
-
-示例：
-
-```text
-Gal/
-  Agal/
-    本体资源/
-      [PC][官中]Agal/
-        Agal.part1.rar
-        Agal.part2.rar
-        Agal.part3.rar
-    补丁工具/
-      汉化补丁 v1.2/
-        patch.zip
-```
-
-目录段可以由以下字段生成：
-
-- `Work` 主频道 / 主分类。
-- `Work` 标题或受控显示名。
-- `ResourceRelease` 展示分组。
-- `ResourceRelease` 资源标题 / 显示名。
-- `ResourceFileSet` 显示名。
-- `ResourceFile` 显示文件名。
-
-后续可以增加命名模板：
-
-```text
-资源站默认模式
-月谣命名模式
-S3 原始路径模式
-```
-
-S3 原始路径模式只用于后台排查和对账，不作为主要人工目录。
-
-## WebDAV 范围
-
-后续 WebDAV：
-
-- 仅管理员私有使用。
-- 只读。
-- 只暴露 `ResourceFileSet.visibility_state = visible` 的下载资源文件。
-- 读取文件时从虚拟路径解析到 `ResourceFile`，再读取对应 S3 object。
-- 不暴露 `MediaAsset`。
-- 不暴露外部分流。
-
-后台虚拟目录可以提供筛选开关，查看 `hidden` 或 `rejected` 文件包；WebDAV 默认不显示这些文件包。
-
-## 待定问题
-
-- `ResourceFile` 是否需要保存 ETag、checksum 算法、last_modified 和 storage_provider。
-- WebDAV 是否需要单独的访问 token、IP 限制或 basic auth。
-- 命名模板的占位符和冲突处理规则。
-- 当两个虚拟路径重名时，是追加短 ID、拒绝保存，还是要求管理员手动改显示名。
+- 资源文件记录是否需要补充保存 ETag、校验算法名、最后修改时间和存储服务商标识。
+- 后续 WebDAV 的鉴权与访问控制方式（独立访问令牌、基础认证或 IP 限制）。
+- 命名模板的占位规则，以及两个虚拟路径重名时的冲突处理方式（自动追加短标识、拒绝保存，或要求管理员手工改名）。

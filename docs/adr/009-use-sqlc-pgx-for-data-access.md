@@ -1,43 +1,28 @@
-# ADR-009: 使用 sqlc 和 pgx 作为 Go 数据访问层
+# ADR-009：使用 sqlc 和 pgx 作为 Go 数据访问层
 
-## Status
+## 状态
 
-Accepted
+已接受。
 
-## Context
+## 背景
 
-项目核心数据模型包括 `Work`、`ResourceRelease`、`DownloadMirror`、`MediaAsset`、`ExternalSourceRef` 等。业务规则包含发布校验、状态流转、删除拦截、分流批量替换、媒体清理、外部导入和后续搜索筛选。
+项目的核心业务涵盖发布校验、多维状态过滤、最后可用分流拦截、下载分流批量替换、媒体清理对账、外部来源引用和双层搜索，不是简单的单表增删改查。对比候选方案：Prisma 面向 TypeScript 全栈，不适配 Go 后端；GORM 在国内常见、简单增删改查开发快，但隐式关联、钩子和自动迁移容易掩盖真实 SQL 行为，不利于复杂状态查询的审查与调优；sqlc 配合 pgx 可以直接编写显式 PostgreSQL 语句并生成类型安全的 Go 代码。
 
-候选方案包括 sqlc + pgx、GORM 和 Prisma。Prisma 更适合 TypeScript 全栈路线，不适合作为 Go 后端主线。GORM 在国内更常见，CRUD 快，支持 associations、hooks、transactions 和 migrations；但本项目需要大量可审查、可优化、行为明确的 SQL。sqlc 可以从 SQL 生成类型安全 Go 代码，配合 pgx 能较好地保留 PostgreSQL 能力。
+## 决定
 
-## Decision
+Go 后端数据访问层采用 sqlc 与 pgx，并遵守以下工程约定：
 
-Go 后端数据访问层使用 sqlc + pgx。
+- 数据库结构变更一律通过独立迁移工具管理，不使用 ORM 自动迁移管理正式表结构。
+- 业务查询显式编写 SQL，由 sqlc 生成静态类型安全的 Go 访问代码。
+- 数据库事务边界由业务层（service）显式控制。
+- GORM 如因学习需要可另建小型练习项目使用，不作为本项目默认数据访问层。
 
-约定：
+## 影响
 
-- 数据库 schema 由迁移工具管理，不使用 GORM AutoMigrate 管理正式 schema。
-- 业务查询优先显式编写 SQL。
-- sqlc 生成类型安全 Go 代码。
-- 事务边界由 service 层显式控制。
-- GORM 可作为单独练习项目或未来局部工具，不作为主项目默认数据访问层。
+- **收益**：SQL 行为透明可控，便于审查、排查慢查询和编写涉及多表状态推导与批量更新的业务逻辑，同时帮助个人开发者扎实掌握 PostgreSQL、索引与事务。
+- **代价**：初期相比 ORM 需要手写更多 SQL，入门阶段须同时熟悉 PostgreSQL、pgx 与 sqlc 生成代码，简单增删改查的起步速度略慢于 GORM。
 
-## Consequences
-
-好处：
-
-- SQL 行为清晰，便于审查、优化和排查问题。
-- 类型安全比手写 `database/sql` 样板更好。
-- 更适合发布校验、批量维护、状态过滤等复杂业务查询。
-- 有助于学习 PostgreSQL、事务、索引和数据建模。
-
-代价：
-
-- 初期比 GORM 多写 SQL。
-- 对 Go 初学者来说，需要同时学习 SQL、pgx 和 sqlc 生成代码。
-- 简单 CRUD 的开发速度可能不如 GORM。
-
-## References
+## 参考
 
 - [技术栈 RFC](../decisions/TECH_STACK_RFC.md)
 - [领域模型设计](../design/DOMAIN_MODEL.md)
