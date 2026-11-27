@@ -8,7 +8,12 @@ docs/.vitepress/cache/
 docs/.vitepress/dist/
 
 # Local project files
-TODOs.md
+TODOs.md*
+/.notes/
+/data/
+.env
+.env.*
+!.env.example
 
 # Local development tool state
 /.pi/tasks/
