@@ -13,6 +13,7 @@ export default defineConfig({
     siteTitle: 'Moonpsalms-go',
     nav: [
       { text: '首页', link: '/' },
+      { text: 'MVP 施工规范', link: '/product/MVP_SCOPE' },
       { text: '产品', link: '/product/PRD' },
       { text: '设计', link: '/design/DOMAIN_MODEL' },
       { text: 'ADR', link: '/adr/' },
@@ -20,16 +21,16 @@ export default defineConfig({
     ],
     sidebar: [
       {
-        text: '开始',
+        text: '当前施工（MVP）',
         items: [
-          { text: '文档首页', link: '/' }
+          { text: '文档首页', link: '/' },
+          { text: 'MVP 施工规范', link: '/product/MVP_SCOPE' }
         ]
       },
       {
-        text: '产品',
+        text: '产品（归档）',
         items: [
-          { text: 'PRD', link: '/product/PRD' },
-          { text: 'MVP 范围', link: '/product/MVP_SCOPE' }
+          { text: 'PRD', link: '/product/PRD' }
         ]
       },
       {
