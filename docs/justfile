@@ -1,0 +1,11 @@
+# 启动开发服务器
+dev:
+    pnpm dev
+
+# 构建文档站
+build:
+    pnpm build
+
+# 构建并预览
+preview: build
+    pnpm preview
