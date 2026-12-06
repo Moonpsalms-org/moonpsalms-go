@@ -1,0 +1,414 @@
+package works
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/sayafx/moonpsalms-go/internal/store"
+)
+
+var workImportProvenanceFields = []string{
+	WorkFieldTitle,
+	WorkFieldTitles,
+	WorkFieldAliases,
+	WorkFieldIntros,
+	WorkFieldReleaseDate,
+	WorkFieldCompanies,
+	WorkFieldOfficialLinks,
+	WorkFieldContentRating,
+}
+
+// UpsertFromImport applies an aggregate atomically, locking its work before child rows.
+func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (ImportResult, error) {
+	var key pgtype.UUID
+	if err := key.Scan(a.WorkKey); err != nil || !key.Valid || a.Title == "" || (a.Channel != "galgame" && a.Channel != "rpg") {
+		return ImportResult{}, ErrInvalidImport
+	}
+
+	result := ImportResult{}
+	err := store.WithTx(ctx, s.pool, func(q *store.Queries) error {
+		work, created, err := lockOrCreateImportedWork(ctx, q, key, a)
+		if err != nil {
+			return err
+		}
+
+		result.WorkID = work.ID.String()
+		if work.DeletedAt.Valid {
+			result.Status = "skipped_tombstone"
+			result.Skipped = append(result.Skipped, ImportSkip{
+				Entity: "work",
+				Key:    a.WorkKey,
+				Reason: "soft_deleted",
+			})
+			return nil
+		}
+
+		if err := ensureWorkExternalIdentities(ctx, q, work.ID, a.ExternalRefs); err != nil {
+			return err
+		}
+
+		changed := false
+		if !created {
+			links, err := mergeLinks(work.OfficialLinks, a.OfficialLinks)
+			if err != nil {
+				return err
+			}
+			provenance, err := mergeProvenance(work.FieldProvenance, a.FieldProvenance, work.LockedFields)
+			if err != nil {
+				return err
+			}
+			affected, err := q.UpdateImportedWork(ctx, store.UpdateImportedWorkParams{
+				ID:              work.ID,
+				Title:           a.Title,
+				Titles:          a.Titles,
+				Aliases:         a.Aliases,
+				Intros:          a.Intros,
+				ReleaseDate:     nullable(a.ReleaseDate),
+				Companies:       a.Companies,
+				OfficialLinks:   links,
+				ContentRating:   a.ContentRating,
+				FieldProvenance: provenance,
+				LastImportHash:  text(a.ContentHash),
+			})
+			if err != nil {
+				return err
+			}
+			if affected > 0 {
+				changed = true
+			}
+		}
+
+		refsChanged, err := syncImportedRefs(ctx, q, work.ID, a.ExternalRefs)
+		if err != nil {
+			return err
+		}
+		if refsChanged {
+			changed = true
+		}
+
+		// Locked content_rating is also the rating used to derive release censorship.
+		rating := a.ContentRating
+		if IsLocked(work.LockedFields, WorkFieldContentRating) {
+			rating = work.ContentRating
+		}
+		for index, release := range a.Releases {
+			releaseChanged, err := importRelease(ctx, q, work.ID, release, rating, int32(index), &result)
+			if err != nil {
+				return err
+			}
+			if releaseChanged {
+				changed = true
+			}
+		}
+
+		switch {
+		case created:
+			result.Status = "created"
+		case changed:
+			result.Status = "updated"
+		default:
+			result.Status = "unchanged"
+		}
+		return nil
+	})
+	if err != nil {
+		return ImportResult{}, importError(err)
+	}
+	return result, nil
+}
+
+func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.UUID, a ImportAggregate) (store.Work, bool, error) {
+	// Lock first so reruns avoid unnecessary INSERT ... ON CONFLICT probes.
+	work, err := q.LockWorkByKey(ctx, key)
+	if err == nil {
+		return work, false, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return store.Work{}, false, err
+	}
+
+	initialProvenance, err := mergeProvenance(nil, a.FieldProvenance, nil)
+	if err != nil {
+		return store.Work{}, false, err
+	}
+	initialLinks, err := mergeLinks(nil, a.OfficialLinks)
+	if err != nil {
+		return store.Work{}, false, err
+	}
+
+	work, err = q.CreateImportedWork(ctx, store.CreateImportedWorkParams{
+		WorkKey:         key,
+		Slug:            importSlug(a.Title, a.WorkKey),
+		Channel:         a.Channel,
+		Title:           a.Title,
+		Titles:          a.Titles,
+		Aliases:         a.Aliases,
+		Intros:          a.Intros,
+		ReleaseDate:     nullable(a.ReleaseDate),
+		Companies:       a.Companies,
+		OfficialLinks:   initialLinks,
+		ContentRating:   a.ContentRating,
+		FieldProvenance: initialProvenance,
+		LastImportHash:  text(a.ContentHash),
+	})
+	if err == nil {
+		return work, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return store.Work{}, false, err
+	}
+
+	// Concurrent transaction inserted the same work_key between lock and insert.
+	work, err = q.LockWorkByKey(ctx, key)
+	return work, false, err
+}
+
+func ensureWorkExternalIdentities(ctx context.Context, q *store.Queries, workID pgtype.UUID, refs []ImportRef) error {
+	for _, ref := range refs {
+		if ref.EntityKind != "work" {
+			continue
+		}
+		owner, err := q.FindWorkIdentity(ctx, store.FindWorkIdentityParams{
+			Source:     ref.Source,
+			ExternalID: ref.ExternalID,
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil && owner != workID {
+			return fmt.Errorf("%w: external work identity %s/%s", ErrConflict, ref.Source, ref.ExternalID)
+		}
+	}
+	return nil
+}
+
+func syncImportedRefs(ctx context.Context, q *store.Queries, workID pgtype.UUID, refs []ImportRef) (bool, error) {
+	if refs == nil {
+		refs = []ImportRef{}
+	}
+	refsJSON, err := json.Marshal(refs)
+	if err != nil {
+		return false, err
+	}
+	deleted, err := q.DeleteStaleImportedRefs(ctx, store.DeleteStaleImportedRefsParams{
+		EntityID: workID,
+		Refs:     refsJSON,
+	})
+	if err != nil {
+		return false, err
+	}
+	changed := deleted > 0
+	for _, ref := range refs {
+		inserted, err := q.InsertImportedRef(ctx, store.InsertImportedRefParams{
+			EntityID:           workID,
+			Source:             ref.Source,
+			ExternalEntityKind: ref.EntityKind,
+			ExternalID:         ref.ExternalID,
+		})
+		if err != nil {
+			return false, err
+		}
+		if inserted > 0 {
+			changed = true
+		}
+	}
+	return changed, nil
+}
+
+func importRelease(ctx context.Context, q *store.Queries, workID pgtype.UUID, r ImportRelease, rating string, order int32, result *ImportResult) (bool, error) {
+	values := normalizeRelease(r, rating)
+	release, err := q.GetReleaseByKey(ctx, text(r.ReleaseKey))
+	changed := false
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		release, err = q.CreateImportedRelease(ctx, store.CreateImportedReleaseParams{
+			WorkID:             workID,
+			ReleaseKey:         text(r.ReleaseKey),
+			DisplayGroup:       values.DisplayGroup,
+			ResourceRole:       r.ResourceRole,
+			Title:              values.Title,
+			LocalizationType:   values.LocalizationType,
+			Languages:          r.Languages,
+			Platform:           values.Platform,
+			GameVersion:        nullable(r.GameVersion),
+			LocalizationGroups: r.LocalizationGroups,
+			EditionTags:        values.EditionTags,
+			Censorship:         values.Censorship,
+			SortOrder:          order,
+		})
+		if err != nil {
+			return false, err
+		}
+		changed = true
+	case err != nil:
+		return false, err
+	default:
+		if release.WorkID != workID {
+			return false, fmt.Errorf("%w: release_key %s belongs to another work", ErrConflict, r.ReleaseKey)
+		}
+		if release.DeletedAt.Valid {
+			result.Skipped = append(result.Skipped, ImportSkip{
+				Entity: "resource_release",
+				Key:    r.ReleaseKey,
+				Reason: "soft_deleted",
+			})
+			return false, nil
+		}
+		affected, err := q.UpdateImportedRelease(ctx, store.UpdateImportedReleaseParams{
+			ID:                 release.ID,
+			DisplayGroup:       values.DisplayGroup,
+			ResourceRole:       r.ResourceRole,
+			Title:              values.Title,
+			LocalizationType:   values.LocalizationType,
+			Languages:          r.Languages,
+			Platform:           values.Platform,
+			GameVersion:        nullable(r.GameVersion),
+			LocalizationGroups: r.LocalizationGroups,
+			EditionTags:        values.EditionTags,
+			Censorship:         values.Censorship,
+		})
+		if err != nil {
+			return false, err
+		}
+		if affected > 0 {
+			changed = true
+		}
+	}
+
+	for index, mirror := range r.Mirrors {
+		mirrorChanged, err := importMirror(ctx, q, release.ID, mirror, int32(index), result)
+		if err != nil {
+			return false, err
+		}
+		if mirrorChanged {
+			changed = true
+		}
+	}
+	return changed, nil
+}
+
+func importMirror(ctx context.Context, q *store.Queries, releaseID pgtype.UUID, m ImportMirror, order int32, result *ImportResult) (bool, error) {
+	files, err := json.Marshal(m.Files)
+	if err != nil {
+		return false, err
+	}
+	mirror, err := q.GetMirrorBySource(ctx, store.GetMirrorBySourceParams{
+		Provider:  m.Provider,
+		SourceKey: text(m.SourceKey),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		_, err = q.CreateImportedMirror(ctx, store.CreateImportedMirrorParams{
+			ReleaseID: releaseID,
+			Provider:  m.Provider,
+			SourceKey: text(m.SourceKey),
+			Files:     files,
+			SortOrder: order,
+		})
+		return err == nil, err
+	}
+	if err != nil {
+		return false, err
+	}
+	if mirror.ReleaseID != releaseID {
+		return false, fmt.Errorf("%w: mirror %s/%s belongs to another release", ErrConflict, m.Provider, m.SourceKey)
+	}
+	if mirror.DeletedAt.Valid {
+		result.Skipped = append(result.Skipped, ImportSkip{
+			Entity: "download_mirror",
+			Key:    m.Provider + "/" + m.SourceKey,
+			Reason: "soft_deleted",
+		})
+		return false, nil
+	}
+	affected, err := q.UpdateImportedMirror(ctx, store.UpdateImportedMirrorParams{
+		ID:    mirror.ID,
+		Files: files,
+	})
+	return affected > 0, err
+}
+
+func mergeLinks(existing []byte, incoming []ImportLink) ([]byte, error) {
+	// Keep manual entries as raw JSON, including optional labels and any future metadata.
+	var prior []json.RawMessage
+	if len(existing) > 0 {
+		if err := json.Unmarshal(existing, &prior); err != nil {
+			return nil, err
+		}
+	}
+	links := make([]json.RawMessage, 0, len(prior)+len(incoming))
+	for _, raw := range prior {
+		var entry struct {
+			Origin string `json:"origin"`
+		}
+		if err := json.Unmarshal(raw, &entry); err != nil {
+			return nil, err
+		}
+		if entry.Origin == "manual" {
+			links = append(links, raw)
+		}
+	}
+	for _, link := range incoming {
+		link.Origin = "import"
+		raw, err := json.Marshal(link)
+		if err != nil {
+			return nil, err
+		}
+		links = append(links, raw)
+	}
+	return json.Marshal(links)
+}
+
+func mergeProvenance(existing []byte, incoming map[string]json.RawMessage, locks []string) ([]byte, error) {
+	result := map[string]json.RawMessage{}
+	if len(existing) > 0 {
+		if err := json.Unmarshal(existing, &result); err != nil {
+			return nil, err
+		}
+	}
+	// Export uses title_primary; the business column and its lock are named title.
+	for _, field := range workImportProvenanceFields {
+		if IsLocked(locks, field) {
+			continue
+		}
+		sourceField := field
+		if field == WorkFieldTitle {
+			sourceField = "title_primary"
+		}
+		value, ok := incoming[sourceField]
+		if !ok {
+			value = json.RawMessage(`"import"`)
+		}
+		result[field] = value
+	}
+	return json.Marshal(result)
+}
+
+func text(value string) pgtype.Text {
+	return pgtype.Text{String: value, Valid: true}
+}
+
+func nullable(value *string) pgtype.Text {
+	if value == nil {
+		return pgtype.Text{}
+	}
+	return text(*value)
+}
+
+func importError(err error) error {
+	if errors.Is(err, ErrConflict) || errors.Is(err, ErrInvalidImport) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	var postgres *pgconn.PgError
+	if errors.As(err, &postgres) {
+		if postgres.Code == "23505" {
+			return fmt.Errorf("%w: unique constraint %s", ErrConflict, postgres.ConstraintName)
+		}
+		return fmt.Errorf("database import failed (SQLSTATE %s)", postgres.Code)
+	}
+	return errors.New("database import transaction failed")
+}
