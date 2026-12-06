@@ -10,6 +10,8 @@
 ## 活跃施工区
 
 - [MVP 施工规范](./product/MVP_SCOPE.md)：MVP 范围、旧站迁移要求、5 条架构护栏、已冻结技术栈与验收标准。
+- [后端代码架构（MVP 定稿）](./drafts/BACKEND_ARCHITECTURE.md)：目录布局、分包与依赖规则、7 张主表 DDL 草案、JSONL v1.0 映射与核心业务契约（对应 [ADR-010](./adr/010-backend-layered-architecture-and-import-contract.md)）。
+- [离线导入暂存库设计](./drafts/STAGING_DATABASE.md)：`moonpsalms_staging` 4 表结构、采集归属规则、三条执行护栏与版本化 JSONL 交接契约。
 
 ## 远期蓝图归档区（冻结参考）
 

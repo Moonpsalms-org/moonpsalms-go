@@ -11,6 +11,8 @@ Moonpsalms-go 是一个面向二次元游戏内容的资源分享站项目。本
 ## 活跃施工区
 
 - [MVP 施工规范](./product/MVP_SCOPE.md)：**MVP 阶段唯一施工事实来源**，包含精简后的第一版范围、旧站迁移要求、**5 条架构护栏**、已冻结的技术栈与上线标准。
+- [后端代码架构（MVP 定稿）](./drafts/BACKEND_ARCHITECTURE.md)：目录布局、分包与依赖规则、7 张主表 DDL 草案、JSONL v1.0 映射与核心业务契约（对应 [ADR-010](./adr/010-backend-layered-architecture-and-import-contract.md)）。
+- [离线导入暂存库设计](./drafts/STAGING_DATABASE.md)：`moonpsalms_staging` 4 表结构、采集归属规则、三条执行护栏与版本化 JSONL 交接契约。
 
 ## 远期蓝图归档区（冻结参考）
 
@@ -18,7 +20,7 @@ Moonpsalms-go 是一个面向二次元游戏内容的资源分享站项目。本
 
 - [产品需求文档](./product/PRD.md)：长期产品定位、多频道演进与 Phase 1~3 权限规划。
 - [技术栈 RFC](./decisions/TECH_STACK_RFC.md)：技术选型讨论过程与取舍记录。
-- [架构决策记录目录](./adr/)：已接受的九项核心架构决策（ADR-001 ~ ADR-009）。
+- [架构决策记录目录](./adr/)：已接受的十项核心架构决策（ADR-001 ~ ADR-010）。
 
 ### 远期系统设计
 

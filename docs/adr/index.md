@@ -17,6 +17,7 @@
 - [ADR-007：使用 Go 和 Gin 构建后端 API](./007-use-go-gin-for-backend-api.md)
 - [ADR-008：使用 Next.js 和 React 构建前端](./008-use-nextjs-react-for-frontend.md)
 - [ADR-009：使用 sqlc 和 pgx 作为 Go 数据访问层](./009-use-sqlc-pgx-for-data-access.md)
+- [ADR-010：确定 MVP 后端 Go 分层架构与离线导入落地契约](./010-backend-layered-architecture-and-import-contract.md)
 
 ## 后续候选决策
 

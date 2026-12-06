@@ -24,7 +24,9 @@ export default defineConfig({
         text: '当前施工（MVP）',
         items: [
           { text: '文档首页', link: '/' },
-          { text: 'MVP 施工规范', link: '/product/MVP_SCOPE' }
+          { text: 'MVP 施工规范', link: '/product/MVP_SCOPE' },
+          { text: '后端代码架构（MVP 定稿）', link: '/drafts/BACKEND_ARCHITECTURE' },
+          { text: '离线导入暂存库设计', link: '/drafts/STAGING_DATABASE' }
         ]
       },
       {
@@ -61,7 +63,8 @@ export default defineConfig({
               { text: 'ADR-006 混合后台入口', link: '/adr/006-use-hybrid-admin-entry-for-publishing' },
               { text: 'ADR-007 Go Gin 后端', link: '/adr/007-use-go-gin-for-backend-api' },
               { text: 'ADR-008 Next.js 前端', link: '/adr/008-use-nextjs-react-for-frontend' },
-              { text: 'ADR-009 sqlc pgx 数据访问', link: '/adr/009-use-sqlc-pgx-for-data-access' }
+              { text: 'ADR-009 sqlc pgx 数据访问', link: '/adr/009-use-sqlc-pgx-for-data-access' },
+              { text: 'ADR-010 后端分层与导入契约', link: '/adr/010-backend-layered-architecture-and-import-contract' }
             ]
           }
         ]
