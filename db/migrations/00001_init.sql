@@ -124,7 +124,7 @@ CREATE INDEX download_mirrors_release_list_idx
 -- 4. 媒体资产表（封面、横幅、图库、正文图片统一托管于对象存储）
 CREATE TABLE media_assets (
     id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    work_id         UUID REFERENCES works(id) ON DELETE SET NULL, -- 取消级联删除，保留对象存储清理账本
+    work_id         UUID NOT NULL REFERENCES works(id) ON DELETE CASCADE,
     role            TEXT NOT NULL CHECK (role IN ('cover', 'banner', 'screenshot', 'body')),
     storage_key     TEXT NOT NULL UNIQUE,                   -- works/<work_id>/<media_id>.<ext>
     content_type    TEXT NOT NULL,
@@ -134,8 +134,6 @@ CREATE TABLE media_assets (
     sha256          TEXT,
     safety_level    TEXT NOT NULL DEFAULT 'unrated'
                     CHECK (safety_level IN ('safe', 'suggestive', 'explicit', 'unrated')),
-    lifecycle_state TEXT NOT NULL DEFAULT 'staged'
-                    CHECK (lifecycle_state IN ('pending', 'staged', 'active', 'orphaned', 'deleting', 'deleted')),
     origin          TEXT NOT NULL DEFAULT 'manual'
                     CHECK (origin IN ('import', 'manual')),
     source_url      TEXT,                                   -- 外部候选图原始安全 URL，用于重跑导入去重
@@ -144,14 +142,13 @@ CREATE TABLE media_assets (
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at      TIMESTAMPTZ,
-    UNIQUE (work_id, id),
-    CHECK (work_id IS NOT NULL OR lifecycle_state IN ('orphaned', 'deleting', 'deleted'))
+    UNIQUE (work_id, id)
 );
 
--- 包含软删墓碑：普通删图保留 work_id 防止重跑导入重新抓取；仅整部作品硬删才解绑 work_id
+-- 包含软删墓碑：普通删图保留来源身份，防止重跑导入重新抓取。
 CREATE UNIQUE INDEX media_assets_work_source_url_uq
     ON media_assets (work_id, source_url)
-    WHERE work_id IS NOT NULL AND source_url IS NOT NULL;
+    WHERE source_url IS NOT NULL;
 
 CREATE INDEX media_assets_work_role_idx
     ON media_assets (work_id, role, sort_order)
@@ -185,7 +182,7 @@ CREATE UNIQUE INDEX external_source_refs_work_identity_uq
 CREATE INDEX external_source_refs_entity_idx
     ON external_source_refs (entity_type, entity_id);
 
--- 6. 用户账号表（MVP 仅通过 server create-admin 创建 admin 角色，不开放注册）
+-- 6. 用户账号表（单站长管理员账号，不开放公开注册）
 CREATE TABLE users (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     username      TEXT NOT NULL UNIQUE CHECK (length(btrim(username)) > 0),

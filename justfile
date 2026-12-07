@@ -15,7 +15,7 @@ test:
 test-race:
     go test -race ./... -count=1
 
-# 运行 PostgreSQL 集成测试（使用 postgres18/moon 隔离临时 schema）
+# 运行 PostgreSQL 集成测试（通过 DATABASE_URL 连接，在临时 schema 中隔离）
 test-integration:
     go test -tags=integration ./test/integration/... -v -count=1
 

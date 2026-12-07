@@ -12,9 +12,8 @@
 │   ├── works/           # 核心业务（作品、发布项、分流、字段锁、导入编排）
 │   ├── importer/        # JSONL v1.0 DTO、校验与跨语言哈希（含 testdata/）
 │   ├── httpapi/         # Gin 路由与中间件（仅 HTTP 接入）
-│   ├── store/           # sqlc 生成代码 + pool.go / tx.go
-│   ├── config/          # 环境变量配置加载
-│   └── logging/         # log/slog 初始化
+│   ├── store/           # sqlc 生成代码 + pool.go / tx.go / migrate.go
+│   └── config/          # LoadBase / LoadServer 环境配置与 slog 初始化
 ├── db/
 │   ├── migrations/      # goose 版本化 SQL 迁移（嵌入二进制）
 │   ├── queries/         # sqlc 查询源文件
@@ -35,7 +34,7 @@
 ```sh
 just test              # 运行全部单元测试
 just test-race         # 运行带竞态检测的单元测试
-just test-integration  # 运行 PostgreSQL 集成测试（加载 .env 连接 postgres18/moon）
+just test-integration  # 通过 DATABASE_URL 连接 PostgreSQL，在临时 schema 中运行测试
 just check             # 检查 gofmt 与 go vet
 just build             # 编译 server 与 importer 到 bin/
 just clean             # 清理 bin/ 编译产物

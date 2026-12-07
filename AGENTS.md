@@ -11,7 +11,7 @@
 - **单向依赖**：传输/入口层（`httpapi`、`importer`）→ 业务层（`works`、`media`、`auth`、`metadata`）→ `store` / `objstore`。`cmd/server` 不引用 `internal/importer`；`*gin.Context` 不越过 `httpapi`。
 - **写路径收口**：所有主库写操作经过业务层；`httpapi` 与 `importer` 不直接调用 `store` 执行写入。跨表事务统一经 `store.WithTx` 控制。
 - **显式组装与按需抽象**：依赖在 `cmd/*/main.go` 显式注入，不使用全局变量、`init()` 副作用或 DI 框架；不为单一实现预先抽象接口，仅在需要解耦测试或边界时按调用方定义小接口（如 `httpapi.Pinger`）。
-- **sqlc 生成代码**：不手工编辑 `internal/store/` 中由 sqlc 生成的文件（手写代码仅限 `pool.go`、`tx.go` 等非生成文件）。修改 `db/migrations/` 或 `db/queries/` 后必须运行 `just sqlc` 重新生成并纳入同一提交。
+- **sqlc 生成代码**：不手工编辑 `internal/store/` 中由 sqlc 生成的文件（手写代码如 `pool.go`、`tx.go`、`migrate.go` 等非生成文件）。修改 `db/migrations/` 或 `db/queries/` 后必须运行 `just sqlc` 重新生成并纳入同一提交。
 - **核心业务不变量**：修改导入契约（JSONL `schema_version`、`content_hash` 跨语言哈希）、`locked_fields` 人工编辑保护、软删墓碑语义或已公开作品守卫时，同步核验 `docs/drafts/BACKEND_ARCHITECTURE.md` 与跨层集成测试。
 
 ## 提交规范
@@ -34,7 +34,7 @@
 - 子测试（`t.Run`）内联写在父测试函数中；仅当初始化或断言在多处真正复用时提取 `t.Helper()` 辅助函数，不为减少缩进而拆分一次性子测试。
 - 严格区分双层测试边界：
   - **单元测试**（包内 `*_test.go`）：零外部依赖，克隆仓库即可通过，执行 `just test`（`go test ./... -count=1`）；涉及并发、HTTP 中间件、连接池或共享状态时补跑 `just test-race`（`go test -race ./... -count=1`）。
-  - **PostgreSQL 集成测试**（`test/integration/`，带 `//go:build integration`）：通过 `just test-integration` 运行，连接本地 `postgres18/moon` 并在独立临时 schema 中执行迁移与自动清理，不污染公共样本数据。
+  - **PostgreSQL 集成测试**（`test/integration/`，带 `//go:build integration`）：通过 `just test-integration` 运行，通过 `DATABASE_URL` 连接 PostgreSQL 并在独立临时 schema 中执行 `goose` 迁移与自动清理，不污染公共样本数据。
 - 修改 `scripts/staging/` 下离线管道脚本时，运行对应的 Node.js 验证脚本（如 `test-units-idempotency.mjs`、`test-pipeline-e2e.mjs`）。
 
 ## 代码风格与静态检查

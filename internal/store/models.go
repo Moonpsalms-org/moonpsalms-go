@@ -51,7 +51,6 @@ type MediaAsset struct {
 	Height         pgtype.Int4
 	Sha256         pgtype.Text
 	SafetyLevel    string
-	LifecycleState string
 	Origin         string
 	SourceUrl      pgtype.Text
 	SourceProvider pgtype.Text
