@@ -59,10 +59,10 @@
 - 不在无实测依据下为猜测的瓶颈做过早优化或提前引入缓存与中间件。
 - 明确以性能优化为目标的改动，须使用 `go test -count=6 -benchmem -bench . <pkg>`（或 SQL `EXPLAIN ANALYZE`）记录修改前后对比数据，并在提交说明或结果汇报中给出实测依据；若部分场景出现回退，须说明原因或修复。
 
-## 本地数据库与脚本安全
+## 本地数据库与环境变量安全
 
-- Go 进程直接读取环境变量，不自动加载 `.env`；本地连接 `postgres18/moon` 时通过 `just` 封装的 `scripts/dev-postgres.py` 注入 `DATABASE_URL`。
-- 通过 `scripts/dev-postgres.py` 执行的子命令不得打印环境变量，不得将真实连接串写入命令行参数、代码、日志或文档；新增环境变量须同步更新 `.env.example`（仅填占位值）。
+- Go 进程直接读取操作系统环境变量，代码内不自动加载 `.env`；本地开发在仓库根目录配置 `.env`（已被 `.gitignore` 忽略），由 `just`（`set dotenv-load`）或 IDE 运行配置注入 `DATABASE_URL` 等环境变量。
+- 不主动读取或打印 `.env`，不得将真实连接串或凭据写入命令行参数、代码、日志或文档；新增环境变量须同步更新 `.env.example`（仅填占位值）。
 
 ## 文档同步
 

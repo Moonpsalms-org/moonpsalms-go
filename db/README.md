@@ -6,15 +6,7 @@
 
 开发库为 Docker 容器 `postgres18` 中的 `moon`，宿主端口为 `127.0.0.1:5432`，现有登录角色为 `root`。容器内 Unix socket 使用 `trust`，宿主 TCP 连接使用 `scram-sha-256`，客户端需要填写该角色已有的本地密码。
 
-可使用受控运行器执行命令；它只在进程内存中读取容器已有的登录配置，将带凭据的 `DATABASE_URL` 通过环境变量传给子进程，不打印或保存凭据，也不读取 `.env`：
-
-```sh
-python3 scripts/dev-postgres.py go run ./cmd/server migrate
-python3 scripts/dev-postgres.py go run ./cmd/importer --file data/exports/mvp_sample_v2.jsonl --sync-media=false
-python3 scripts/dev-postgres.py go run ./cmd/server serve
-```
-
-运行器只应用于可信命令；子进程不得打印环境变量。直接配置 Go 进程时，环境变量结构参见根目录 `.env.example`：
+在仓库根目录参考 `.env.example` 创建本地 `.env`（已被 `.gitignore` 忽略），将密码中的特殊字符做 URL 编码：
 
 ```text
 DATABASE_URL=postgres://root:REPLACE_WITH_LOCAL_PASSWORD@127.0.0.1:5432/moon?sslmode=disable
@@ -22,7 +14,15 @@ HTTP_ADDR=:8080
 LOG_LEVEL=info
 ```
 
-将密码中的特殊字符做 URL 编码，通过本地受控环境配置注入 `DATABASE_URL`，随后执行 `go run ./cmd/server migrate`、`go run ./cmd/server serve` 或 `go run ./cmd/importer`。程序直接读取进程环境变量，不自动加载 `.env`。不要将真实连接串放进命令行参数、版本库或日志。
+Go 进程直接读取操作系统环境变量，代码内不自动加载 `.env`。根目录 `justfile` 已启用 `set dotenv-load`，会自动加载本地 `.env` 并注入给子进程：
+
+```sh
+just migrate
+just import
+just dev
+```
+
+直接运行 `go run ./cmd/server migrate`、`go run ./cmd/server serve`、`go run ./cmd/importer` 或在 IDE 中调试时，通过 Shell 环境或 IDE 运行配置挂载 `.env` 注入环境变量。不要将真实连接串放进命令行参数、版本库或日志。
 
 CLI 可直接使用容器内的无密码 Unix socket：
 

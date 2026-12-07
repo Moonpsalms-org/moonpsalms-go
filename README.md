@@ -21,7 +21,7 @@
 │   └── README.md        # 本地 postgres18/moon 连接说明
 ├── test/
 │   └── integration/     # 跨层 PostgreSQL 集成测试（//go:build integration）
-├── scripts/             # 离线数据采集、暂存库管道与开发辅助脚本
+├── scripts/             # 离线数据采集与暂存库管道脚本
 └── docs/                # VitePress 项目文档与 ADR
 ```
 
@@ -35,7 +35,7 @@
 ```sh
 just test              # 运行全部单元测试
 just test-race         # 运行带竞态检测的单元测试
-just test-integration  # 运行 PostgreSQL 集成测试（自动连接 postgres18/moon）
+just test-integration  # 运行 PostgreSQL 集成测试（加载 .env 连接 postgres18/moon）
 just check             # 检查 gofmt 与 go vet
 just build             # 编译 server 与 importer 到 bin/
 just clean             # 清理 bin/ 编译产物

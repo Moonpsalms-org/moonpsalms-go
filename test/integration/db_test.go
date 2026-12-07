@@ -26,7 +26,7 @@ func integrationDB(t *testing.T) (*pgxpool.Pool, *works.Service) {
 	t.Helper()
 	databaseURL := os.Getenv("DATABASE_URL")
 	if databaseURL == "" {
-		t.Fatal("DATABASE_URL is required for integration tests (run via `just test-integration` or `python3 scripts/dev-postgres.py go test -tags=integration ./test/integration/...`)")
+		t.Fatal("DATABASE_URL is required for integration tests (configure .env and run `just test-integration`, or set DATABASE_URL in the environment)")
 	}
 
 	ctx := context.Background()
