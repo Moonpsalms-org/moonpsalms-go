@@ -29,39 +29,32 @@ FOR UPDATE;
 -- name: UpdateImportedWork :execrows
 UPDATE works
 SET
-  title = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE sqlc.arg(title)::text END,
-  titles = CASE WHEN 'titles' = ANY(locked_fields) THEN titles ELSE sqlc.arg(titles)::jsonb END,
-  aliases = CASE WHEN 'aliases' = ANY(locked_fields) THEN aliases ELSE sqlc.arg(aliases)::text[] END,
-  intros = CASE WHEN 'intros' = ANY(locked_fields) THEN intros ELSE sqlc.arg(intros)::jsonb END,
-  release_date = CASE WHEN 'release_date' = ANY(locked_fields) THEN release_date ELSE sqlc.narg(release_date)::text END,
-  companies = CASE WHEN 'companies' = ANY(locked_fields) THEN companies ELSE sqlc.arg(companies)::jsonb END,
-  official_links = CASE WHEN 'official_links' = ANY(locked_fields) THEN official_links ELSE sqlc.arg(official_links)::jsonb END,
-  content_rating = CASE WHEN 'content_rating' = ANY(locked_fields) THEN content_rating ELSE sqlc.arg(content_rating)::text END,
+  title = sqlc.arg(title)::text,
+  titles = sqlc.arg(titles)::jsonb,
+  aliases = sqlc.arg(aliases)::text[],
+  intros = sqlc.arg(intros)::jsonb,
+  release_date = sqlc.narg(release_date)::text,
+  companies = sqlc.arg(companies)::jsonb,
+  official_links = sqlc.arg(official_links)::jsonb,
+  content_rating = sqlc.arg(content_rating)::text,
   field_provenance = sqlc.arg(field_provenance)::jsonb,
   last_import_hash = sqlc.narg(last_import_hash)::text,
-  updated_at = CASE
-    WHEN title IS DISTINCT FROM (CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE sqlc.arg(title)::text END)
-      OR titles IS DISTINCT FROM (CASE WHEN 'titles' = ANY(locked_fields) THEN titles ELSE sqlc.arg(titles)::jsonb END)
-      OR aliases IS DISTINCT FROM (CASE WHEN 'aliases' = ANY(locked_fields) THEN aliases ELSE sqlc.arg(aliases)::text[] END)
-      OR intros IS DISTINCT FROM (CASE WHEN 'intros' = ANY(locked_fields) THEN intros ELSE sqlc.arg(intros)::jsonb END)
-      OR release_date IS DISTINCT FROM (CASE WHEN 'release_date' = ANY(locked_fields) THEN release_date ELSE sqlc.narg(release_date)::text END)
-      OR companies IS DISTINCT FROM (CASE WHEN 'companies' = ANY(locked_fields) THEN companies ELSE sqlc.arg(companies)::jsonb END)
-      OR official_links IS DISTINCT FROM (CASE WHEN 'official_links' = ANY(locked_fields) THEN official_links ELSE sqlc.arg(official_links)::jsonb END)
-      OR content_rating IS DISTINCT FROM (CASE WHEN 'content_rating' = ANY(locked_fields) THEN content_rating ELSE sqlc.arg(content_rating)::text END)
-      OR field_provenance IS DISTINCT FROM sqlc.arg(field_provenance)::jsonb
-    THEN now()
-    ELSE updated_at
-  END
+  updated_at = now()
 WHERE id = sqlc.arg(id)
   AND (
-    last_import_hash IS DISTINCT FROM sqlc.narg(last_import_hash)::text
-    OR title IS DISTINCT FROM (CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE sqlc.arg(title)::text END)
-    OR titles IS DISTINCT FROM (CASE WHEN 'titles' = ANY(locked_fields) THEN titles ELSE sqlc.arg(titles)::jsonb END)
-    OR aliases IS DISTINCT FROM (CASE WHEN 'aliases' = ANY(locked_fields) THEN aliases ELSE sqlc.arg(aliases)::text[] END)
-    OR intros IS DISTINCT FROM (CASE WHEN 'intros' = ANY(locked_fields) THEN intros ELSE sqlc.arg(intros)::jsonb END)
-    OR release_date IS DISTINCT FROM (CASE WHEN 'release_date' = ANY(locked_fields) THEN release_date ELSE sqlc.narg(release_date)::text END)
-    OR companies IS DISTINCT FROM (CASE WHEN 'companies' = ANY(locked_fields) THEN companies ELSE sqlc.arg(companies)::jsonb END)
-    OR official_links IS DISTINCT FROM (CASE WHEN 'official_links' = ANY(locked_fields) THEN official_links ELSE sqlc.arg(official_links)::jsonb END)
-    OR content_rating IS DISTINCT FROM (CASE WHEN 'content_rating' = ANY(locked_fields) THEN content_rating ELSE sqlc.arg(content_rating)::text END)
+    title IS DISTINCT FROM sqlc.arg(title)::text
+    OR titles IS DISTINCT FROM sqlc.arg(titles)::jsonb
+    OR aliases IS DISTINCT FROM sqlc.arg(aliases)::text[]
+    OR intros IS DISTINCT FROM sqlc.arg(intros)::jsonb
+    OR release_date IS DISTINCT FROM sqlc.narg(release_date)::text
+    OR companies IS DISTINCT FROM sqlc.arg(companies)::jsonb
+    OR official_links IS DISTINCT FROM sqlc.arg(official_links)::jsonb
+    OR content_rating IS DISTINCT FROM sqlc.arg(content_rating)::text
     OR field_provenance IS DISTINCT FROM sqlc.arg(field_provenance)::jsonb
   );
+
+-- name: UpdateLastImportHash :exec
+UPDATE works
+SET last_import_hash = sqlc.narg(last_import_hash)::text
+WHERE id = sqlc.arg(id)
+  AND last_import_hash IS DISTINCT FROM sqlc.narg(last_import_hash)::text;

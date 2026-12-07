@@ -54,15 +54,18 @@ func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (Impo
 
 		changed := false
 		if !created {
-			links, err := mergeLinks(work.OfficialLinks, a.OfficialLinks)
-			if err != nil {
-				return err
+			links := work.OfficialLinks
+			if !IsLocked(work.LockedFields, WorkFieldOfficialLinks) {
+				links, err = mergeLinks(work.OfficialLinks, a.OfficialLinks)
+				if err != nil {
+					return err
+				}
 			}
 			provenance, err := mergeProvenance(work.FieldProvenance, a.FieldProvenance, work.LockedFields)
 			if err != nil {
 				return err
 			}
-			affected, err := q.UpdateImportedWork(ctx, store.UpdateImportedWorkParams{
+			params := store.UpdateImportedWorkParams{
 				ID:              work.ID,
 				Title:           a.Title,
 				Titles:          a.Titles,
@@ -74,12 +77,36 @@ func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (Impo
 				ContentRating:   a.ContentRating,
 				FieldProvenance: provenance,
 				LastImportHash:  text(a.ContentHash),
-			})
+			}
+			if IsLocked(work.LockedFields, WorkFieldTitle) {
+				params.Title = work.Title
+			}
+			if IsLocked(work.LockedFields, WorkFieldTitles) {
+				params.Titles = work.Titles
+			}
+			if IsLocked(work.LockedFields, WorkFieldAliases) {
+				params.Aliases = work.Aliases
+			}
+			if IsLocked(work.LockedFields, WorkFieldIntros) {
+				params.Intros = work.Intros
+			}
+			if IsLocked(work.LockedFields, WorkFieldReleaseDate) {
+				params.ReleaseDate = work.ReleaseDate
+			}
+			if IsLocked(work.LockedFields, WorkFieldCompanies) {
+				params.Companies = work.Companies
+			}
+			if IsLocked(work.LockedFields, WorkFieldContentRating) {
+				params.ContentRating = work.ContentRating
+			}
+			affected, err := q.UpdateImportedWork(ctx, params)
 			if err != nil {
 				return err
 			}
 			if affected > 0 {
 				changed = true
+			} else if err := q.UpdateLastImportHash(ctx, store.UpdateLastImportHashParams{ID: work.ID, LastImportHash: text(a.ContentHash)}); err != nil {
+				return err
 			}
 		}
 
@@ -221,22 +248,22 @@ func syncImportedRefs(ctx context.Context, q *store.Queries, workID pgtype.UUID,
 }
 
 func importRelease(ctx context.Context, q *store.Queries, workID pgtype.UUID, r ImportRelease, rating string, order int32, result *ImportResult) (bool, error) {
-	values := normalizeRelease(r, rating)
 	release, err := q.GetReleaseByKey(ctx, text(r.ReleaseKey))
 	changed := false
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
+		values := normalizeRelease(r, rating, store.ResourceRelease{})
 		release, err = q.CreateImportedRelease(ctx, store.CreateImportedReleaseParams{
 			WorkID:             workID,
 			ReleaseKey:         text(r.ReleaseKey),
 			DisplayGroup:       values.DisplayGroup,
-			ResourceRole:       r.ResourceRole,
+			ResourceRole:       values.ResourceRole,
 			Title:              values.Title,
 			LocalizationType:   values.LocalizationType,
-			Languages:          r.Languages,
+			Languages:          values.Languages,
 			Platform:           values.Platform,
-			GameVersion:        nullable(r.GameVersion),
-			LocalizationGroups: r.LocalizationGroups,
+			GameVersion:        values.GameVersion,
+			LocalizationGroups: values.LocalizationGroups,
 			EditionTags:        values.EditionTags,
 			Censorship:         values.Censorship,
 			SortOrder:          order,
@@ -259,16 +286,17 @@ func importRelease(ctx context.Context, q *store.Queries, workID pgtype.UUID, r 
 			})
 			return false, nil
 		}
+		values := normalizeRelease(r, rating, release)
 		affected, err := q.UpdateImportedRelease(ctx, store.UpdateImportedReleaseParams{
 			ID:                 release.ID,
 			DisplayGroup:       values.DisplayGroup,
-			ResourceRole:       r.ResourceRole,
+			ResourceRole:       values.ResourceRole,
 			Title:              values.Title,
 			LocalizationType:   values.LocalizationType,
-			Languages:          r.Languages,
+			Languages:          values.Languages,
 			Platform:           values.Platform,
-			GameVersion:        nullable(r.GameVersion),
-			LocalizationGroups: r.LocalizationGroups,
+			GameVersion:        values.GameVersion,
+			LocalizationGroups: values.LocalizationGroups,
 			EditionTags:        values.EditionTags,
 			Censorship:         values.Censorship,
 		})

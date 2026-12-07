@@ -132,40 +132,27 @@ func (q *Queries) LockWorkByKey(ctx context.Context, workKey pgtype.UUID) (Work,
 const updateImportedWork = `-- name: UpdateImportedWork :execrows
 UPDATE works
 SET
-  title = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE $1::text END,
-  titles = CASE WHEN 'titles' = ANY(locked_fields) THEN titles ELSE $2::jsonb END,
-  aliases = CASE WHEN 'aliases' = ANY(locked_fields) THEN aliases ELSE $3::text[] END,
-  intros = CASE WHEN 'intros' = ANY(locked_fields) THEN intros ELSE $4::jsonb END,
-  release_date = CASE WHEN 'release_date' = ANY(locked_fields) THEN release_date ELSE $5::text END,
-  companies = CASE WHEN 'companies' = ANY(locked_fields) THEN companies ELSE $6::jsonb END,
-  official_links = CASE WHEN 'official_links' = ANY(locked_fields) THEN official_links ELSE $7::jsonb END,
-  content_rating = CASE WHEN 'content_rating' = ANY(locked_fields) THEN content_rating ELSE $8::text END,
+  title = $1::text,
+  titles = $2::jsonb,
+  aliases = $3::text[],
+  intros = $4::jsonb,
+  release_date = $5::text,
+  companies = $6::jsonb,
+  official_links = $7::jsonb,
+  content_rating = $8::text,
   field_provenance = $9::jsonb,
   last_import_hash = $10::text,
-  updated_at = CASE
-    WHEN title IS DISTINCT FROM (CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE $1::text END)
-      OR titles IS DISTINCT FROM (CASE WHEN 'titles' = ANY(locked_fields) THEN titles ELSE $2::jsonb END)
-      OR aliases IS DISTINCT FROM (CASE WHEN 'aliases' = ANY(locked_fields) THEN aliases ELSE $3::text[] END)
-      OR intros IS DISTINCT FROM (CASE WHEN 'intros' = ANY(locked_fields) THEN intros ELSE $4::jsonb END)
-      OR release_date IS DISTINCT FROM (CASE WHEN 'release_date' = ANY(locked_fields) THEN release_date ELSE $5::text END)
-      OR companies IS DISTINCT FROM (CASE WHEN 'companies' = ANY(locked_fields) THEN companies ELSE $6::jsonb END)
-      OR official_links IS DISTINCT FROM (CASE WHEN 'official_links' = ANY(locked_fields) THEN official_links ELSE $7::jsonb END)
-      OR content_rating IS DISTINCT FROM (CASE WHEN 'content_rating' = ANY(locked_fields) THEN content_rating ELSE $8::text END)
-      OR field_provenance IS DISTINCT FROM $9::jsonb
-    THEN now()
-    ELSE updated_at
-  END
+  updated_at = now()
 WHERE id = $11
   AND (
-    last_import_hash IS DISTINCT FROM $10::text
-    OR title IS DISTINCT FROM (CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE $1::text END)
-    OR titles IS DISTINCT FROM (CASE WHEN 'titles' = ANY(locked_fields) THEN titles ELSE $2::jsonb END)
-    OR aliases IS DISTINCT FROM (CASE WHEN 'aliases' = ANY(locked_fields) THEN aliases ELSE $3::text[] END)
-    OR intros IS DISTINCT FROM (CASE WHEN 'intros' = ANY(locked_fields) THEN intros ELSE $4::jsonb END)
-    OR release_date IS DISTINCT FROM (CASE WHEN 'release_date' = ANY(locked_fields) THEN release_date ELSE $5::text END)
-    OR companies IS DISTINCT FROM (CASE WHEN 'companies' = ANY(locked_fields) THEN companies ELSE $6::jsonb END)
-    OR official_links IS DISTINCT FROM (CASE WHEN 'official_links' = ANY(locked_fields) THEN official_links ELSE $7::jsonb END)
-    OR content_rating IS DISTINCT FROM (CASE WHEN 'content_rating' = ANY(locked_fields) THEN content_rating ELSE $8::text END)
+    title IS DISTINCT FROM $1::text
+    OR titles IS DISTINCT FROM $2::jsonb
+    OR aliases IS DISTINCT FROM $3::text[]
+    OR intros IS DISTINCT FROM $4::jsonb
+    OR release_date IS DISTINCT FROM $5::text
+    OR companies IS DISTINCT FROM $6::jsonb
+    OR official_links IS DISTINCT FROM $7::jsonb
+    OR content_rating IS DISTINCT FROM $8::text
     OR field_provenance IS DISTINCT FROM $9::jsonb
   )
 `
@@ -202,4 +189,21 @@ func (q *Queries) UpdateImportedWork(ctx context.Context, arg UpdateImportedWork
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const updateLastImportHash = `-- name: UpdateLastImportHash :exec
+UPDATE works
+SET last_import_hash = $1::text
+WHERE id = $2
+  AND last_import_hash IS DISTINCT FROM $1::text
+`
+
+type UpdateLastImportHashParams struct {
+	LastImportHash pgtype.Text
+	ID             pgtype.UUID
+}
+
+func (q *Queries) UpdateLastImportHash(ctx context.Context, arg UpdateLastImportHashParams) error {
+	_, err := q.db.Exec(ctx, updateLastImportHash, arg.LastImportHash, arg.ID)
+	return err
 }

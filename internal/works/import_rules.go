@@ -4,15 +4,22 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/sayafx/moonpsalms-go/internal/store"
 )
 
 type releaseValues struct {
-	DisplayGroup     string
-	Title            string
-	LocalizationType string
-	Platform         string
-	EditionTags      []string
-	Censorship       string
+	DisplayGroup       string
+	Title              string
+	LocalizationType   string
+	Platform           string
+	EditionTags        []string
+	Censorship         string
+	ResourceRole       string
+	Languages          []string
+	GameVersion        pgtype.Text
+	LocalizationGroups []string
 }
 
 // Resource labels are private and read-only after package initialization.
@@ -22,17 +29,14 @@ var resourceRoleLabels = map[string]string{
 	"mod": "Mod", "tool": "工具", "other": "其他",
 }
 
-func normalizeRelease(r ImportRelease, rating string) releaseValues {
-	v := releaseValues{DisplayGroup: "extra", LocalizationType: r.LocalizationType, Platform: r.PlatformOrSource, EditionTags: append([]string{}, r.EditionTags...), Censorship: "unknown"}
-	switch r.ResourceRole {
-	case "main", "dlc":
-		v.DisplayGroup = "base"
-	case "patch", "save", "mod", "tool":
-		v.DisplayGroup = "patch_tool"
+func normalizeRelease(r ImportRelease, rating string, prior store.ResourceRelease) releaseValues {
+	v := releaseValues{DisplayGroup: "extra", ResourceRole: r.ResourceRole, Languages: r.Languages, GameVersion: nullable(r.GameVersion), LocalizationGroups: r.LocalizationGroups, LocalizationType: r.LocalizationType, Platform: r.PlatformOrSource, EditionTags: append([]string{}, r.EditionTags...), Censorship: "unknown"}
+	if IsLocked(prior.LockedFields, ReleaseFieldLanguages) {
+		v.Languages = prior.Languages
 	}
 	if v.LocalizationType == "multi" {
 		v.LocalizationType = "raw"
-		if slices.Contains(r.Languages, "zh-Hans") || slices.Contains(r.Languages, "zh-Hant") {
+		if slices.Contains(v.Languages, "zh-Hans") || slices.Contains(v.Languages, "zh-Hant") {
 			v.LocalizationType = "official_zh"
 		}
 	}
@@ -45,7 +49,32 @@ func normalizeRelease(r ImportRelease, rating string) releaseValues {
 	case "emulator":
 		v.Platform = "other"
 	}
-	if rating == "sfw" || (r.ResourceRole != "main" && r.ResourceRole != "dlc" && r.ResourceRole != "patch" && r.ResourceRole != "mod") {
+	// Resolve source locks before deriving fields from their effective values.
+	if IsLocked(prior.LockedFields, ReleaseFieldResourceRole) {
+		v.ResourceRole = prior.ResourceRole
+	}
+	if IsLocked(prior.LockedFields, ReleaseFieldLocalizationType) {
+		v.LocalizationType = prior.LocalizationType
+	}
+	if IsLocked(prior.LockedFields, ReleaseFieldPlatform) {
+		v.Platform = prior.Platform
+	}
+	if IsLocked(prior.LockedFields, ReleaseFieldEditionTags) {
+		v.EditionTags = prior.EditionTags
+	}
+	if IsLocked(prior.LockedFields, ReleaseFieldGameVersion) {
+		v.GameVersion = prior.GameVersion
+	}
+	if IsLocked(prior.LockedFields, ReleaseFieldLocalizationGroups) {
+		v.LocalizationGroups = prior.LocalizationGroups
+	}
+	switch v.ResourceRole {
+	case "main", "dlc":
+		v.DisplayGroup = "base"
+	case "patch", "save", "mod", "tool":
+		v.DisplayGroup = "patch_tool"
+	}
+	if rating == "sfw" || (v.ResourceRole != "main" && v.ResourceRole != "dlc" && v.ResourceRole != "patch" && v.ResourceRole != "mod") {
 		v.Censorship = "na"
 	} else {
 		for _, tag := range r.CensorshipTags {
@@ -59,11 +88,20 @@ func normalizeRelease(r ImportRelease, rating string) releaseValues {
 			}
 		}
 	}
-	parts := []string{resourceRoleLabels[r.ResourceRole], v.Platform, v.LocalizationType}
-	if r.GameVersion != nil && *r.GameVersion != "" {
-		parts = append(parts, *r.GameVersion)
+	parts := []string{resourceRoleLabels[v.ResourceRole], v.Platform, v.LocalizationType}
+	if v.GameVersion.Valid && v.GameVersion.String != "" {
+		parts = append(parts, v.GameVersion.String)
 	}
 	v.Title = strings.Join(parts, " · ")
+	if IsLocked(prior.LockedFields, ReleaseFieldDisplayGroup) {
+		v.DisplayGroup = prior.DisplayGroup
+	}
+	if IsLocked(prior.LockedFields, ReleaseFieldTitle) {
+		v.Title = prior.Title
+	}
+	if IsLocked(prior.LockedFields, ReleaseFieldCensorship) {
+		v.Censorship = prior.Censorship
+	}
 	return v
 }
 

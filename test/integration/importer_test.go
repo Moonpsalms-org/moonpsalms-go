@@ -123,7 +123,9 @@ WHERE id = $1`, result.WorkID)
 	onlyLockedChanged.Title = "locked title change"
 	onlyLockedChanged.ContentHash = strings.Repeat("b", 64)
 	time.Sleep(15 * time.Millisecond)
-	upsert(t, service, onlyLockedChanged)
+	if got := upsert(t, service, onlyLockedChanged).Status; got != "unchanged" {
+		t.Fatalf("locked-only import status: got %q, want unchanged", got)
+	}
 	if got := scalar[time.Time](t, pool, `SELECT updated_at FROM works`); !got.Equal(workUpdatedBefore) {
 		t.Fatal("updated_at changed even though only a locked field changed")
 	}
@@ -200,6 +202,39 @@ FROM works`, a.ContentHash) {
   AND note = 'manual note'
 FROM download_mirrors`) {
 		t.Fatal("endpoint refresh changed administrative mirror fields")
+	}
+}
+
+func TestImporterDerivesFromLockedReleaseSources(t *testing.T) {
+	for _, tt := range []struct {
+		name, update, group, title, censorship string
+	}{
+		{"role", `resource_role = 'ost', locked_fields = ARRAY['resource_role']`, "extra", "原声带 · pc · raw", "na"},
+		{"platform localization version", `platform = 'linux', localization_type = 'fan_zh', game_version = 'manual', locked_fields = ARRAY['platform','localization_type','game_version']`, "base", "本体 · linux · fan_zh · manual", "uncensored"},
+		{"languages", `languages = ARRAY['zh-Hans'], locked_fields = ARRAY['languages']`, "base", "本体 · pc · official_zh", "uncensored"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pool, service := integrationDB(t)
+			a := fixtureAggregate(t, 0)
+			a.ContentRating = "nsfw"
+			a.Releases[0].ResourceRole = "main"
+			a.Releases[0].PlatformOrSource = "pc"
+			a.Releases[0].LocalizationType = "multi"
+			a.Releases[0].Languages = []string{"ja"}
+			a.Releases[0].GameVersion = nil
+			a.Releases[0].CensorshipTags = []string{"uncensored"}
+			upsert(t, service, a)
+			execSQL(t, pool, "UPDATE resource_releases SET "+tt.update)
+			if got := upsert(t, service, a).Status; got != "updated" {
+				t.Fatalf("derived refresh status: got %q, want updated", got)
+			}
+			if !scalar[bool](t, pool, `SELECT display_group = $1 AND title = $2 AND censorship = $3 FROM resource_releases`, tt.group, tt.title, tt.censorship) {
+				t.Fatalf("derived fields: got %s, want group=%q title=%q censorship=%q", scalar[string](t, pool, `SELECT to_jsonb(r)::text FROM resource_releases r`), tt.group, tt.title, tt.censorship)
+			}
+			if got := upsert(t, service, a).Status; got != "unchanged" {
+				t.Fatalf("repeat status: got %q, want unchanged", got)
+			}
+		})
 	}
 }
 

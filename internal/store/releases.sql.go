@@ -131,29 +131,29 @@ func (q *Queries) GetReleaseByKey(ctx context.Context, releaseKey pgtype.Text) (
 const updateImportedRelease = `-- name: UpdateImportedRelease :execrows
 UPDATE resource_releases
 SET
-  display_group = CASE WHEN 'display_group' = ANY(locked_fields) THEN display_group ELSE $1::text END,
-  resource_role = CASE WHEN 'resource_role' = ANY(locked_fields) THEN resource_role ELSE $2::text END,
-  title = CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE $3::text END,
-  localization_type = CASE WHEN 'localization_type' = ANY(locked_fields) THEN localization_type ELSE $4::text END,
-  languages = CASE WHEN 'languages' = ANY(locked_fields) THEN languages ELSE $5::text[] END,
-  platform = CASE WHEN 'platform' = ANY(locked_fields) THEN platform ELSE $6::text END,
-  game_version = CASE WHEN 'game_version' = ANY(locked_fields) THEN game_version ELSE $7::text END,
-  localization_groups = CASE WHEN 'localization_groups' = ANY(locked_fields) THEN localization_groups ELSE $8::text[] END,
-  edition_tags = CASE WHEN 'edition_tags' = ANY(locked_fields) THEN edition_tags ELSE $9::text[] END,
-  censorship = CASE WHEN 'censorship' = ANY(locked_fields) THEN censorship ELSE $10::text END,
+  display_group = $1::text,
+  resource_role = $2::text,
+  title = $3::text,
+  localization_type = $4::text,
+  languages = $5::text[],
+  platform = $6::text,
+  game_version = $7::text,
+  localization_groups = $8::text[],
+  edition_tags = $9::text[],
+  censorship = $10::text,
   updated_at = now()
 WHERE id = $11
   AND (
-    display_group IS DISTINCT FROM (CASE WHEN 'display_group' = ANY(locked_fields) THEN display_group ELSE $1::text END)
-    OR resource_role IS DISTINCT FROM (CASE WHEN 'resource_role' = ANY(locked_fields) THEN resource_role ELSE $2::text END)
-    OR title IS DISTINCT FROM (CASE WHEN 'title' = ANY(locked_fields) THEN title ELSE $3::text END)
-    OR localization_type IS DISTINCT FROM (CASE WHEN 'localization_type' = ANY(locked_fields) THEN localization_type ELSE $4::text END)
-    OR languages IS DISTINCT FROM (CASE WHEN 'languages' = ANY(locked_fields) THEN languages ELSE $5::text[] END)
-    OR platform IS DISTINCT FROM (CASE WHEN 'platform' = ANY(locked_fields) THEN platform ELSE $6::text END)
-    OR game_version IS DISTINCT FROM (CASE WHEN 'game_version' = ANY(locked_fields) THEN game_version ELSE $7::text END)
-    OR localization_groups IS DISTINCT FROM (CASE WHEN 'localization_groups' = ANY(locked_fields) THEN localization_groups ELSE $8::text[] END)
-    OR edition_tags IS DISTINCT FROM (CASE WHEN 'edition_tags' = ANY(locked_fields) THEN edition_tags ELSE $9::text[] END)
-    OR censorship IS DISTINCT FROM (CASE WHEN 'censorship' = ANY(locked_fields) THEN censorship ELSE $10::text END)
+    display_group IS DISTINCT FROM $1::text
+    OR resource_role IS DISTINCT FROM $2::text
+    OR title IS DISTINCT FROM $3::text
+    OR localization_type IS DISTINCT FROM $4::text
+    OR languages IS DISTINCT FROM $5::text[]
+    OR platform IS DISTINCT FROM $6::text
+    OR game_version IS DISTINCT FROM $7::text
+    OR localization_groups IS DISTINCT FROM $8::text[]
+    OR edition_tags IS DISTINCT FROM $9::text[]
+    OR censorship IS DISTINCT FROM $10::text
   )
 `
 
