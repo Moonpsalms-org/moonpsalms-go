@@ -13,7 +13,6 @@ import (
 
 	"github.com/sayafx/moonpsalms-go/internal/config"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
-	"github.com/sayafx/moonpsalms-go/internal/logging"
 	"github.com/sayafx/moonpsalms-go/internal/store"
 )
 
@@ -28,11 +27,17 @@ func run() error {
 	if len(os.Args) != 2 || (os.Args[1] != "serve" && os.Args[1] != "migrate") {
 		return errors.New("usage: server <serve|migrate>")
 	}
-	cfg, err := config.Load()
+	var cfg config.Server
+	var err error
+	if os.Args[1] == "serve" {
+		cfg, err = config.LoadServer()
+	} else {
+		cfg.Base, err = config.LoadBase()
+	}
 	if err != nil {
 		return err
 	}
-	logger, err := logging.New(os.Stderr, cfg.LogLevel)
+	logger, err := config.NewLogger(os.Stderr, cfg.LogLevel)
 	if err != nil {
 		return err
 	}

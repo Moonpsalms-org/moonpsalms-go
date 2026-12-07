@@ -59,30 +59,27 @@ func Run(ctx context.Context, input io.Reader, service Upserter, channel string)
 		row, err := Parse(scanner.Bytes())
 		if err == nil {
 			detail.WorkKey, detail.ReviewBasis = row.WorkKey, row.ReviewBasis
-			var agg works.ImportAggregate
-			agg, err = row.Aggregate(channel)
+			agg := row.Aggregate(channel)
+			var result works.ImportResult
+			result, err = service.UpsertFromImport(ctx, agg)
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return report, err
+			}
+			if ctxErr := ctx.Err(); ctxErr != nil {
+				return report, ctxErr
+			}
 			if err == nil {
-				var result works.ImportResult
-				result, err = service.UpsertFromImport(ctx, agg)
-				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-					return report, err
-				}
-				if ctxErr := ctx.Err(); ctxErr != nil {
-					return report, ctxErr
-				}
-				if err == nil {
-					detail.Status, detail.Skipped = result.Status, result.Skipped
-					report.SkippedTombstones += len(result.Skipped)
-					switch result.Status {
-					case "created":
-						report.Created++
-					case "updated":
-						report.Updated++
-					case "unchanged":
-						report.Unchanged++
-					case "skipped_tombstone":
-						report.SkippedRows++
-					}
+				detail.Status, detail.Skipped = result.Status, result.Skipped
+				report.SkippedTombstones += len(result.Skipped)
+				switch result.Status {
+				case "created":
+					report.Created++
+				case "updated":
+					report.Updated++
+				case "unchanged":
+					report.Unchanged++
+				case "skipped_tombstone":
+					report.SkippedRows++
 				}
 			}
 		}

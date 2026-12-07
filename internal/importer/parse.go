@@ -13,7 +13,6 @@ import (
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
-// Validation enums are private and read-only after package initialization.
 var (
 	validContentRatings      = []string{"sfw", "nsfw"}
 	validMediaKinds          = []string{"cover", "cover_sfw", "banner", "screenshot"}
@@ -67,7 +66,7 @@ func (r Row) Validate() error {
 	if r.Titles == nil || r.Aliases == nil || r.Intros == nil || r.Companies == nil || r.OfficialLinks == nil || r.MediaCandidates == nil || r.FieldProvenance == nil || r.ExternalRefs == nil || len(r.Releases) == 0 || len(r.ReviewBasis) == 0 {
 		return fmt.Errorf("%w: v1.0 arrays and field_provenance are required; releases and review_basis must be nonempty", ErrInvalidRecord)
 	}
-	for _, texts := range [][]LocalizedText{r.Titles, r.Intros} {
+	for _, texts := range [][]works.LocalizedText{r.Titles, r.Intros} {
 		for _, t := range texts {
 			if t.Lang == "" || t.Value == "" || t.Source == "" {
 				return fmt.Errorf("%w: invalid localized text", ErrInvalidRecord)
@@ -148,50 +147,23 @@ func safeURL(value string) bool {
 	return true
 }
 
-func (r Row) Aggregate(channel string) (works.ImportAggregate, error) {
-	titles, err := json.Marshal(r.Titles)
-	if err != nil {
-		return works.ImportAggregate{}, fmt.Errorf("marshal titles: %w", err)
-	}
-	intros, err := json.Marshal(r.Intros)
-	if err != nil {
-		return works.ImportAggregate{}, fmt.Errorf("marshal intros: %w", err)
-	}
-	companies, err := json.Marshal(r.Companies)
-	if err != nil {
-		return works.ImportAggregate{}, fmt.Errorf("marshal companies: %w", err)
-	}
-
+// Aggregate borrows domain values from the row and removes offline paths from download endpoints.
+func (r Row) Aggregate(channel string) works.ImportAggregate {
 	a := works.ImportAggregate{
 		WorkKey:         r.WorkKey,
 		Channel:         channel,
 		Title:           r.TitlePrimary,
-		Titles:          titles,
+		Titles:          r.Titles,
 		Aliases:         r.Aliases,
-		Intros:          intros,
+		Intros:          r.Intros,
 		ReleaseDate:     r.ReleaseDate,
-		Companies:       companies,
+		Companies:       r.Companies,
 		ContentRating:   r.ContentRating,
 		FieldProvenance: r.FieldProvenance,
 		ContentHash:     r.ContentHash,
-		OfficialLinks:   make([]works.ImportLink, 0, len(r.OfficialLinks)),
-		ExternalRefs:    make([]works.ImportRef, 0, len(r.ExternalRefs)),
+		OfficialLinks:   r.OfficialLinks,
+		ExternalRefs:    r.ExternalRefs,
 		Releases:        make([]works.ImportRelease, 0, len(r.Releases)),
-	}
-	for _, link := range r.OfficialLinks {
-		a.OfficialLinks = append(a.OfficialLinks, works.ImportLink{
-			URL:    link.URL,
-			Source: link.Source,
-			Label:  link.Label,
-			Origin: "import",
-		})
-	}
-	for _, ref := range r.ExternalRefs {
-		a.ExternalRefs = append(a.ExternalRefs, works.ImportRef{
-			Source:     ref.Source,
-			EntityKind: ref.EntityKind,
-			ExternalID: ref.ExternalID,
-		})
 	}
 	for _, release := range r.Releases {
 		next := works.ImportRelease{
@@ -226,5 +198,5 @@ func (r Row) Aggregate(channel string) (works.ImportAggregate, error) {
 		}
 		a.Releases = append(a.Releases, next)
 	}
-	return a, nil
+	return a
 }

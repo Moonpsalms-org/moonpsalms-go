@@ -2,15 +2,16 @@ package works
 
 import "encoding/json"
 
+// ImportAggregate contains domain values ready for import; its slices are borrowed read-only during the call.
 type ImportAggregate struct {
 	WorkKey         string
 	Channel         string
 	Title           string
-	Titles          json.RawMessage
+	Titles          []LocalizedText
 	Aliases         []string
-	Intros          json.RawMessage
+	Intros          []LocalizedText
 	ReleaseDate     *string
-	Companies       json.RawMessage
+	Companies       []Company
 	OfficialLinks   []ImportLink
 	ContentRating   string
 	FieldProvenance map[string]json.RawMessage
@@ -19,11 +20,23 @@ type ImportAggregate struct {
 	Releases        []ImportRelease
 }
 
+// LocalizedText records a source-attributed title or introduction in one language.
+type LocalizedText struct {
+	Lang      string `json:"lang"`
+	Value     string `json:"value"`
+	IsMachine bool   `json:"is_machine"`
+	Source    string `json:"source"`
+}
+
+type Company struct {
+	Name string `json:"name"`
+	Role string `json:"role"`
+}
+
 type ImportLink struct {
 	URL    string  `json:"url"`
 	Source string  `json:"source"`
 	Label  *string `json:"label,omitempty"`
-	Origin string  `json:"origin"`
 }
 
 type ImportRef struct {

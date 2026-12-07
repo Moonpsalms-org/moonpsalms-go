@@ -1,6 +1,9 @@
 package importer
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"github.com/sayafx/moonpsalms-go/internal/works"
+)
 
 // Row is the independent, versioned export format, including explicitly nullable fields.
 type Row struct {
@@ -9,37 +12,19 @@ type Row struct {
 	RuleVersion     string                     `json:"rule_version"`
 	WorkKey         string                     `json:"work_key"`
 	TitlePrimary    string                     `json:"title_primary"`
-	Titles          []LocalizedText            `json:"titles"`
+	Titles          []works.LocalizedText      `json:"titles"`
 	Aliases         []string                   `json:"aliases"`
 	ReleaseDate     *string                    `json:"release_date"`
-	Companies       []Company                  `json:"companies"`
+	Companies       []works.Company            `json:"companies"`
 	ContentRating   string                     `json:"content_rating"`
-	Intros          []LocalizedText            `json:"intros"`
-	OfficialLinks   []OfficialLink             `json:"official_links"`
+	Intros          []works.LocalizedText      `json:"intros"`
+	OfficialLinks   []works.ImportLink         `json:"official_links"`
 	MediaCandidates []MediaCandidate           `json:"media_candidates"`
 	FieldProvenance map[string]json.RawMessage `json:"field_provenance"`
-	ExternalRefs    []ExternalRef              `json:"external_refs"`
+	ExternalRefs    []works.ImportRef          `json:"external_refs"`
 	Releases        []Release                  `json:"releases"`
 	ReviewBasis     []ReviewBasis              `json:"review_basis"`
 	ContentHash     string                     `json:"content_hash"`
-}
-
-type LocalizedText struct {
-	Lang      string `json:"lang"`
-	Value     string `json:"value"`
-	IsMachine bool   `json:"is_machine"`
-	Source    string `json:"source"`
-}
-
-type Company struct {
-	Name string `json:"name"`
-	Role string `json:"role"`
-}
-
-type OfficialLink struct {
-	URL    string  `json:"url"`
-	Source string  `json:"source"`
-	Label  *string `json:"label,omitempty"`
 }
 
 type MediaCandidate struct {
@@ -50,12 +35,6 @@ type MediaCandidate struct {
 	Sexual   json.RawMessage `json:"sexual"`
 	Violence json.RawMessage `json:"violence"`
 	Source   string          `json:"source"`
-}
-
-type ExternalRef struct {
-	Source     string `json:"source"`
-	EntityKind string `json:"entity_kind"`
-	ExternalID string `json:"external_id"`
 }
 
 type Release struct {

@@ -106,11 +106,7 @@ func fixtureAggregate(t *testing.T, index int) works.ImportAggregate {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agg, err := row.Aggregate("galgame")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return agg
+	return row.Aggregate("galgame")
 }
 
 func upsert(t *testing.T, service *works.Service, a works.ImportAggregate) works.ImportResult {

@@ -22,7 +22,6 @@ type releaseValues struct {
 	LocalizationGroups []string
 }
 
-// Resource labels are private and read-only after package initialization.
 var resourceRoleLabels = map[string]string{
 	"main": "本体", "dlc": "DLC", "patch": "补丁", "ost": "原声带",
 	"artbook_extra": "画集与附属资料", "save": "存档", "doc": "文档",
@@ -30,7 +29,17 @@ var resourceRoleLabels = map[string]string{
 }
 
 func normalizeRelease(r ImportRelease, rating string, prior store.ResourceRelease) releaseValues {
-	v := releaseValues{DisplayGroup: "extra", ResourceRole: r.ResourceRole, Languages: r.Languages, GameVersion: nullable(r.GameVersion), LocalizationGroups: r.LocalizationGroups, LocalizationType: r.LocalizationType, Platform: r.PlatformOrSource, EditionTags: append([]string{}, r.EditionTags...), Censorship: "unknown"}
+	v := releaseValues{
+		DisplayGroup:       "extra",
+		ResourceRole:       r.ResourceRole,
+		Languages:          r.Languages,
+		GameVersion:        nullable(r.GameVersion),
+		LocalizationGroups: r.LocalizationGroups,
+		LocalizationType:   r.LocalizationType,
+		Platform:           r.PlatformOrSource,
+		EditionTags:        slices.Clone(r.EditionTags),
+		Censorship:         "unknown",
+	}
 	if IsLocked(prior.LockedFields, ReleaseFieldLanguages) {
 		v.Languages = prior.Languages
 	}

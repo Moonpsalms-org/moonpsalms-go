@@ -119,6 +119,7 @@ func TestStrictValidation(t *testing.T) {
 	}{
 		{"tampered hash", []byte(tampered), ErrContentHashMismatch},
 		{"unknown field", unknown, ErrInvalidRecord},
+		{"link origin is not a wire field", []byte(`{"official_links":[{"url":"https://example.invalid","source":"example","origin":"manual"}]}`), ErrInvalidRecord},
 		{"trailing JSON", append(bytes.Clone(line), []byte(" {}")...), ErrInvalidRecord},
 		{"unsupported schema", []byte(`{"schema_version":"2.0"}`), ErrUnsupportedSchema},
 		{"malformed JSON", []byte(`{`), ErrInvalidRecord},

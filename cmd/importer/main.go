@@ -11,7 +11,6 @@ import (
 
 	"github.com/sayafx/moonpsalms-go/internal/config"
 	"github.com/sayafx/moonpsalms-go/internal/importer"
-	"github.com/sayafx/moonpsalms-go/internal/logging"
 	"github.com/sayafx/moonpsalms-go/internal/store"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
@@ -37,11 +36,11 @@ func run() error {
 	if *channel != "galgame" && *channel != "rpg" {
 		return errors.New("--default-channel must be galgame or rpg")
 	}
-	cfg, err := config.Load()
+	cfg, err := config.LoadBase()
 	if err != nil {
 		return err
 	}
-	logger, err := logging.New(os.Stderr, cfg.LogLevel)
+	logger, err := config.NewLogger(os.Stderr, cfg.LogLevel)
 	if err != nil {
 		return err
 	}

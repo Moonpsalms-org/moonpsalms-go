@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -26,13 +28,20 @@ var workImportProvenanceFields = []string{
 // UpsertFromImport applies an aggregate atomically, locking its work before child rows.
 func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (ImportResult, error) {
 	var key pgtype.UUID
-	if err := key.Scan(a.WorkKey); err != nil || !key.Valid || a.Title == "" || (a.Channel != "galgame" && a.Channel != "rpg") {
-		return ImportResult{}, ErrInvalidImport
+	if err := key.Scan(a.WorkKey); err != nil || !key.Valid || strings.TrimSpace(a.Title) == "" || (a.Channel != "galgame" && a.Channel != "rpg") {
+		return ImportResult{}, fmt.Errorf("%w: work_key, title and channel are required", ErrInvalidImport)
+	}
+	if err := validateImport(a); err != nil {
+		return ImportResult{}, err
+	}
+	fields, err := marshalWorkFields(a)
+	if err != nil {
+		return ImportResult{}, err
 	}
 
 	result := ImportResult{}
-	err := store.WithTx(ctx, s.pool, func(q *store.Queries) error {
-		work, created, err := lockOrCreateImportedWork(ctx, q, key, a)
+	err = store.WithTx(ctx, s.pool, func(q *store.Queries) error {
+		work, created, err := lockOrCreateImportedWork(ctx, q, key, a, fields)
 		if err != nil {
 			return err
 		}
@@ -68,11 +77,11 @@ func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (Impo
 			params := store.UpdateImportedWorkParams{
 				ID:              work.ID,
 				Title:           a.Title,
-				Titles:          a.Titles,
+				Titles:          fields.titles,
 				Aliases:         a.Aliases,
-				Intros:          a.Intros,
+				Intros:          fields.intros,
 				ReleaseDate:     nullable(a.ReleaseDate),
-				Companies:       a.Companies,
+				Companies:       fields.companies,
 				OfficialLinks:   links,
 				ContentRating:   a.ContentRating,
 				FieldProvenance: provenance,
@@ -149,7 +158,7 @@ func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (Impo
 	return result, nil
 }
 
-func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.UUID, a ImportAggregate) (store.Work, bool, error) {
+func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.UUID, a ImportAggregate, fields workJSON) (store.Work, bool, error) {
 	// Lock first so reruns avoid unnecessary INSERT ... ON CONFLICT probes.
 	work, err := q.LockWorkByKey(ctx, key)
 	if err == nil {
@@ -173,11 +182,11 @@ func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.
 		Slug:            importSlug(a.Title, a.WorkKey),
 		Channel:         a.Channel,
 		Title:           a.Title,
-		Titles:          a.Titles,
+		Titles:          fields.titles,
 		Aliases:         a.Aliases,
-		Intros:          a.Intros,
+		Intros:          fields.intros,
 		ReleaseDate:     nullable(a.ReleaseDate),
-		Companies:       a.Companies,
+		Companies:       fields.companies,
 		OfficialLinks:   initialLinks,
 		ContentRating:   a.ContentRating,
 		FieldProvenance: initialProvenance,
@@ -381,14 +390,74 @@ func mergeLinks(existing []byte, incoming []ImportLink) ([]byte, error) {
 		}
 	}
 	for _, link := range incoming {
-		link.Origin = "import"
-		raw, err := json.Marshal(link)
+		raw, err := json.Marshal(struct {
+			ImportLink
+			Origin string `json:"origin"`
+		}{ImportLink: link, Origin: "import"})
 		if err != nil {
 			return nil, err
 		}
 		links = append(links, raw)
 	}
 	return json.Marshal(links)
+}
+
+func validateImport(a ImportAggregate) error {
+	if a.ContentRating != "sfw" && a.ContentRating != "nsfw" {
+		return fmt.Errorf("%w: invalid content_rating", ErrInvalidImport)
+	}
+	if len(a.Releases) == 0 {
+		return fmt.Errorf("%w: releases are required", ErrInvalidImport)
+	}
+	for _, r := range a.Releases {
+		if strings.TrimSpace(r.ReleaseKey) == "" {
+			return fmt.Errorf("%w: release_key is required", ErrInvalidImport)
+		}
+		if _, ok := resourceRoleLabels[r.ResourceRole]; !ok {
+			return fmt.Errorf("%w: invalid resource_role", ErrInvalidImport)
+		}
+		if !slices.Contains([]string{"raw", "fan_zh", "official_zh", "ai_or_mtl", "none", "unknown", "multi"}, r.LocalizationType) {
+			return fmt.Errorf("%w: invalid localization_type", ErrInvalidImport)
+		}
+		if !slices.Contains([]string{"pc", "krkr", "tyranor", "ons", "android", "psp", "switch", "macos", "linux", "other", "none", "steam", "dl", "dvd_bd", "emulator"}, r.PlatformOrSource) {
+			return fmt.Errorf("%w: invalid platform_or_source", ErrInvalidImport)
+		}
+		if len(r.Mirrors) == 0 {
+			return fmt.Errorf("%w: mirrors are required", ErrInvalidImport)
+		}
+		for _, m := range r.Mirrors {
+			if strings.TrimSpace(m.Provider) == "" || strings.TrimSpace(m.SourceKey) == "" {
+				return fmt.Errorf("%w: mirror provider and source_key are required", ErrInvalidImport)
+			}
+		}
+	}
+	return nil
+}
+
+type workJSON struct{ titles, intros, companies []byte }
+
+func marshalWorkFields(a ImportAggregate) (workJSON, error) {
+	if a.Titles == nil {
+		a.Titles = []LocalizedText{}
+	}
+	if a.Intros == nil {
+		a.Intros = []LocalizedText{}
+	}
+	if a.Companies == nil {
+		a.Companies = []Company{}
+	}
+	var fields workJSON
+	var err error
+	if fields.titles, err = json.Marshal(a.Titles); err != nil {
+		return workJSON{}, fmt.Errorf("marshal titles: %w", err)
+	}
+	if fields.intros, err = json.Marshal(a.Intros); err != nil {
+		return workJSON{}, fmt.Errorf("marshal intros: %w", err)
+	}
+	if fields.companies, err = json.Marshal(a.Companies); err != nil {
+		return workJSON{}, fmt.Errorf("marshal companies: %w", err)
+	}
+	return fields, nil
 }
 
 func mergeProvenance(existing []byte, incoming map[string]json.RawMessage, locks []string) ([]byte, error) {
