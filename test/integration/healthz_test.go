@@ -13,7 +13,6 @@ import (
 )
 
 func TestHealthzWithPostgres(t *testing.T) {
-	httpapi.SetTestMode()
 	pool, _ := integrationDB(t)
 	router := httpapi.NewRouter(pool, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 

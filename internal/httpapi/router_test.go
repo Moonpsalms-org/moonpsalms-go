@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
 )
 
@@ -21,12 +23,11 @@ type pingFunc func(context.Context) error
 func (f pingFunc) Ping(ctx context.Context) error { return f(ctx) }
 
 func TestMain(m *testing.M) {
-	httpapi.SetTestMode()
+	gin.SetMode(gin.TestMode)
 	os.Exit(m.Run())
 }
 
 func TestHealthz(t *testing.T) {
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	for _, tt := range []struct {
 		name   string
 		err    error
@@ -36,11 +37,66 @@ func TestHealthz(t *testing.T) {
 		{name: "unavailable", err: errors.New("connection refused"), status: http.StatusServiceUnavailable},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			var output bytes.Buffer
+			logger := slog.New(slog.NewJSONHandler(&output, nil))
 			router := httpapi.NewRouter(pingFunc(func(context.Context) error { return tt.err }), logger)
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 			if response.Code != tt.status {
 				t.Fatalf("status: got %d, want %d", response.Code, tt.status)
+			}
+			if tt.err != nil {
+				var entry struct{ Level, Msg, Err string }
+				if err := json.NewDecoder(&output).Decode(&entry); err != nil {
+					t.Fatal(err)
+				}
+				if entry.Level != "WARN" || entry.Msg != "database health check failed" || entry.Err != tt.err.Error() {
+					t.Fatalf("health log: got %+v, want warning with database error", entry)
+				}
+			}
+		})
+	}
+}
+
+func TestRecoverAbortHandler(t *testing.T) {
+	for _, abort := range []error{http.ErrAbortHandler, fmt.Errorf("abort response: %w", http.ErrAbortHandler)} {
+		t.Run(abort.Error(), func(t *testing.T) {
+			var output bytes.Buffer
+			router := httpapi.NewRouter(pingFunc(func(context.Context) error { panic(abort) }), slog.New(slog.NewJSONHandler(&output, nil)))
+			response := httptest.NewRecorder()
+			defer func() {
+				if got := recover(); got != abort {
+					t.Errorf("panic: got %v, want original %v", got, abort)
+				}
+				if output.Len() != 0 || response.Body.Len() != 0 {
+					t.Errorf("abort output: got log=%q body=%q, want empty", output.String(), response.Body.String())
+				}
+			}()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+		})
+	}
+}
+
+func TestRecoverAfterResponseStarted(t *testing.T) {
+	for _, body := range []string{"", "partial response"} {
+		t.Run(fmt.Sprintf("body=%q", body), func(t *testing.T) {
+			var output bytes.Buffer
+			router := gin.New()
+			router.Use(httpapi.Recover(slog.New(slog.NewJSONHandler(&output, nil))))
+			var requestContext *gin.Context
+			router.GET("/partial", func(c *gin.Context) {
+				requestContext = c
+				c.Status(http.StatusAccepted)
+				c.Writer.WriteHeaderNow()
+				if _, err := c.Writer.WriteString(body); err != nil {
+					t.Fatal(err)
+				}
+				panic("after response")
+			})
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/partial", nil))
+			if response.Code != http.StatusAccepted || response.Body.String() != body || !requestContext.IsAborted() || output.Len() == 0 {
+				t.Fatalf("partial response: got status=%d body=%q aborted=%t log=%q, want 202, original body, aborted and panic log", response.Code, response.Body.String(), requestContext.IsAborted(), output.String())
 			}
 		})
 	}

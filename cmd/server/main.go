@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,9 +11,6 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/pressly/goose/v3"
-	"github.com/sayafx/moonpsalms-go/db/migrations"
 	"github.com/sayafx/moonpsalms-go/internal/config"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
 	"github.com/sayafx/moonpsalms-go/internal/logging"
@@ -55,6 +51,9 @@ func run() error {
 		Addr:              cfg.HTTPAddr,
 		Handler:           httpapi.NewRouter(pool, logger),
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
 	}
 	failures := make(chan error, 1)
 	go func() { failures <- server.ListenAndServe() }()
@@ -91,31 +90,14 @@ func shutdownServer(ctx context.Context, server *http.Server, failures <-chan er
 }
 
 func migrate(ctx context.Context, databaseURL string, logger *slog.Logger) error {
-	// Parse through the sanitized pool path before database/sql can emit connection details.
 	pool, err := store.NewPool(ctx, databaseURL)
 	if err != nil {
 		return err
 	}
-	pool.Close()
-	db, err := sql.Open("pgx", databaseURL)
-	if err != nil {
-		return errors.New("database initialization failed")
-	}
-	defer db.Close()
-	if err := applyMigrations(ctx, db); err != nil {
+	defer pool.Close()
+	if err := store.Migrate(ctx, pool); err != nil {
 		return err
 	}
 	logger.Info("database migrations applied")
-	return nil
-}
-
-func applyMigrations(ctx context.Context, db *sql.DB) error {
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, migrations.FS)
-	if err != nil {
-		return fmt.Errorf("create migration provider: %w", err)
-	}
-	if _, err := provider.Up(ctx); err != nil {
-		return fmt.Errorf("apply migrations: %w", err)
-	}
 	return nil
 }

@@ -9,19 +9,23 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/sayafx/moonpsalms-go/db/migrations"
 	"github.com/sayafx/moonpsalms-go/internal/importer"
 	"github.com/sayafx/moonpsalms-go/internal/store"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
-// Each test owns a temporary schema in moon so public sample data is never modified.
+func TestMain(m *testing.M) {
+	gin.SetMode(gin.TestMode)
+	os.Exit(m.Run())
+}
+
+// Each test owns a temporary schema so public sample data is never modified.
 func integrationDB(t *testing.T) (*pgxpool.Pool, *works.Service) {
 	t.Helper()
 	databaseURL := os.Getenv("DATABASE_URL")
@@ -33,16 +37,6 @@ func integrationDB(t *testing.T) (*pgxpool.Pool, *works.Service) {
 	admin, err := store.NewPool(ctx, databaseURL)
 	if err != nil {
 		t.Fatal(err)
-	}
-
-	var database string
-	if err := admin.QueryRow(ctx, "SELECT current_database()").Scan(&database); err != nil {
-		admin.Close()
-		t.Fatal("cannot determine database")
-	}
-	if database != "moon" {
-		admin.Close()
-		t.Fatal("integration tests require the moon development database")
 	}
 
 	schema := fmt.Sprintf("import_test_%d_%d", os.Getpid(), time.Now().UnixNano())
@@ -71,12 +65,7 @@ func integrationDB(t *testing.T) (*pgxpool.Pool, *works.Service) {
 	}
 	t.Cleanup(pool.Close)
 
-	migration, err := migrations.FS.ReadFile("00001_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	up := strings.Split(string(migration), "-- +goose Down")[0]
-	if _, err := pool.Exec(ctx, up); err != nil {
+	if err := store.Migrate(ctx, pool); err != nil {
 		t.Fatalf("test migration failed: %v", err)
 	}
 	return pool, works.NewService(pool)
@@ -147,4 +136,16 @@ func scalar[T any](t *testing.T, pool *pgxpool.Pool, sql string, args ...any) T 
 		t.Fatalf("test query failed: %v", err)
 	}
 	return result
+}
+
+func TestMigrationsAreIdempotent(t *testing.T) {
+	pool, _ := integrationDB(t)
+	const history = `SELECT jsonb_agg(to_jsonb(v) ORDER BY id)::text FROM goose_db_version v`
+	before := scalar[string](t, pool, history)
+	if err := store.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	if after := scalar[string](t, pool, history); after != before {
+		t.Fatalf("migration history: got %s, want %s", after, before)
+	}
 }

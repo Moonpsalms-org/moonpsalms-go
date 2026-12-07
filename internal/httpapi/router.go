@@ -18,9 +18,6 @@ type Pinger interface {
 // SetReleaseMode configures Gin before constructing any production handlers.
 func SetReleaseMode() { gin.SetMode(gin.ReleaseMode) }
 
-// SetTestMode configures Gin before constructing any test handlers.
-func SetTestMode() { gin.SetMode(gin.TestMode) }
-
 // NewRouter returns an HTTP handler with request logging, panic recovery, and database health checks.
 // Configure the mode before constructing handlers or serving concurrent requests.
 func NewRouter(pinger Pinger, logger *slog.Logger) http.Handler {
@@ -30,6 +27,7 @@ func NewRouter(pinger Pinger, logger *slog.Logger) http.Handler {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 		defer cancel()
 		if err := pinger.Ping(ctx); err != nil {
+			logger.WarnContext(c.Request.Context(), "database health check failed", "err", err)
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unavailable"})
 			return
 		}
