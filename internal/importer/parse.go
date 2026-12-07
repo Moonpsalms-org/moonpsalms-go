@@ -30,7 +30,7 @@ func Parse(line []byte) (Row, error) {
 	decoder := json.NewDecoder(bytes.NewReader(line))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&row); err != nil {
-		return Row{}, fmt.Errorf("%w: invalid JSONL v1.0 fields or types", ErrInvalidRecord)
+		return Row{}, fmt.Errorf("%w: decode JSONL v1.0: %w", ErrInvalidRecord, err)
 	}
 	if err := row.Validate(); err != nil {
 		return Row{}, err

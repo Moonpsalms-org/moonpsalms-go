@@ -147,6 +147,14 @@ func TestContentHashInvalidRecord(t *testing.T) {
 	}
 }
 
+func TestParsePreservesDecodeError(t *testing.T) {
+	_, err := Parse([]byte(`{"schema_version":123}`))
+	var typed *json.UnmarshalTypeError
+	if !errors.Is(err, ErrInvalidRecord) || !errors.As(err, &typed) {
+		t.Fatalf("decode error: got %v, want ErrInvalidRecord and UnmarshalTypeError", err)
+	}
+}
+
 func TestGoldenFeatures(t *testing.T) {
 	features := map[string]bool{}
 	for _, line := range goldenLines(t) {

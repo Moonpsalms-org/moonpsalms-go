@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 
 	"github.com/sayafx/moonpsalms-go/internal/works"
@@ -30,16 +31,25 @@ type Report struct {
 	Details           []Detail `json:"details"`
 }
 
+// Upserter applies one aggregate atomically and honors context cancellation.
+type Upserter interface {
+	UpsertFromImport(context.Context, works.ImportAggregate) (works.ImportResult, error)
+}
+
 // Run processes JSONL records sequentially, committing or rolling back each row independently.
 // Invalid rows are reported and processing continues; cancellation or reader errors stop the run.
+// The caller must unblock a pending input.Read if the input can block during cancellation.
 // Each scanner token is limited to 16 MiB, including any delimiter buffered by the scanner.
-func Run(ctx context.Context, input io.Reader, service *works.Service, channel string) (Report, error) {
+func Run(ctx context.Context, input io.Reader, service Upserter, channel string) (Report, error) {
 	report := Report{Details: []Detail{}}
 	if channel != "galgame" && channel != "rpg" {
 		return report, errors.New("default-channel must be galgame or rpg")
 	}
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
+	if err := ctx.Err(); err != nil {
+		return report, err
+	}
 	for scanner.Scan() {
 		if err := ctx.Err(); err != nil {
 			return report, err
@@ -54,6 +64,12 @@ func Run(ctx context.Context, input io.Reader, service *works.Service, channel s
 			if err == nil {
 				var result works.ImportResult
 				result, err = service.UpsertFromImport(ctx, agg)
+				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+					return report, err
+				}
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return report, ctxErr
+				}
 				if err == nil {
 					detail.Status, detail.Skipped = result.Status, result.Skipped
 					report.SkippedTombstones += len(result.Skipped)
@@ -76,8 +92,14 @@ func Run(ctx context.Context, input io.Reader, service *works.Service, channel s
 		}
 		report.Details = append(report.Details, detail)
 	}
-	if scanner.Err() != nil {
-		return report, errors.New("reading JSONL failed (maximum line size: 16 MiB)")
+	if err := scanner.Err(); err != nil {
+		if errors.Is(err, bufio.ErrTooLong) {
+			return report, fmt.Errorf("read JSONL (maximum line size: 16 MiB): %w", err)
+		}
+		return report, fmt.Errorf("read JSONL: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return report, err
 	}
 	return report, nil
 }

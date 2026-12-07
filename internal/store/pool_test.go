@@ -1,4 +1,4 @@
-package store_test
+package store
 
 import (
 	"context"
@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgproto3"
-	"github.com/sayafx/moonpsalms-go/internal/store"
 )
 
 func TestNewPoolBoundsInitialPing(t *testing.T) {
@@ -88,23 +88,51 @@ func TestNewPoolBoundsInitialPing(t *testing.T) {
 			t.Errorf("stub PostgreSQL server: got %v, want nil", err)
 		}
 	})
-	// A longer parent timeout makes a missing five-second Ping deadline fail without hanging.
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	// The parent deadline detects a missing initial Ping timeout without hanging.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	started := time.Now()
-	pool, err := store.NewPool(ctx, fmt.Sprintf("postgres://example@%s/moon?sslmode=disable", listener.Addr()))
+	pool, err := newPool(ctx, fmt.Sprintf("postgres://example@%s/moon?sslmode=disable", listener.Addr()), 50*time.Millisecond)
 	if pool != nil {
 		pool.Close()
 	}
 	if err == nil || pool != nil {
 		t.Fatalf("NewPool: got pool=%v err=%v, want nil pool and a liveness error", pool, err)
 	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Ping error: got %v, want deadline exceeded", err)
+	}
 	select {
 	case <-pingReceived:
 	default:
 		t.Fatal("initial Ping: got no query, want a liveness query after successful startup")
 	}
-	if elapsed := time.Since(started); elapsed >= 7*time.Second {
-		t.Fatalf("initial Ping duration: got %v, want less than 7s with a five-second child deadline", elapsed)
+	if elapsed := time.Since(started); elapsed >= time.Second {
+		t.Fatalf("initial Ping duration: got %v, want less than 1s with a 50ms child deadline", elapsed)
 	}
+}
+
+func TestPoolErrors(t *testing.T) {
+	t.Run("invalid URL", func(t *testing.T) {
+		_, err := NewPool(context.Background(), "postgres://example:example-password@[invalid")
+		if err == nil || strings.Contains(err.Error(), "example-password") {
+			t.Fatalf("parse error: got %v, want sanitized error", err)
+		}
+	})
+	t.Run("canceled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		_, err := NewPool(ctx, "postgres://example:example-password@127.0.0.1/moon?sslmode=disable")
+		if !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "example-password") {
+			t.Fatalf("connect error: got %v, want sanitized cancellation", err)
+		}
+	})
+	t.Run("typed cause", func(t *testing.T) {
+		cause := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("example-password")}
+		err := poolFailure("connect database", cause, "example-password")
+		var got *net.OpError
+		if !errors.As(err, &got) || got != cause || !errors.Is(err, cause) || strings.Contains(err.Error(), "example-password") {
+			t.Fatalf("connection error: got %v, want preserved cause and sanitized text", err)
+		}
+	})
 }

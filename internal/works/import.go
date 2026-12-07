@@ -436,7 +436,6 @@ func importError(err error) error {
 		if postgres.Code == "23505" {
 			return fmt.Errorf("%w: unique constraint %s", ErrConflict, postgres.ConstraintName)
 		}
-		return fmt.Errorf("database import failed (SQLSTATE %s)", postgres.Code)
 	}
-	return errors.New("database import transaction failed")
+	return fmt.Errorf("database import failed: %w", err)
 }

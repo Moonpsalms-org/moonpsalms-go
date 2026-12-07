@@ -54,7 +54,7 @@ func run() error {
 	defer pool.Close()
 	input, err := os.Open(*file)
 	if err != nil {
-		return errors.New("cannot open JSONL file")
+		return fmt.Errorf("open JSONL file: %w", err)
 	}
 	defer input.Close()
 	report, err := importer.Run(ctx, input, works.NewService(pool), *channel)
