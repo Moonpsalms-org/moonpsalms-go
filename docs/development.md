@@ -98,6 +98,7 @@ just build             # 编译 bin/server 与 bin/importer
 - **纯单元测试（包内 `*_test.go`）**：零外部依赖，不连数据库，不依赖 `.gitignore` 忽略的 `data/` 文件（解析金样使用版本化的 `internal/importer/testdata/golden_v1.jsonl`），新克隆仓库可直接通过。
 - **PostgreSQL 集成测试（`test/integration/`，`//go:build integration`）**：通过环境变量 `DATABASE_URL` 连接任意可用的测试 PostgreSQL 实例（不绑定特定数据库名）。每个测试用例自动创建独立的 `import_test_<pid>_<ns>` 临时 schema，通过连接级 `search_path` 执行与生产一致的 `store.Migrate` 全量 `goose` 迁移，并在用例结束时 `DROP SCHEMA ... CASCADE` 自动清理，不会污染 `public` schema 中的本地联调数据。
 - **Node.js 暂存管道验证**：修改 `scripts/staging/` 下脚本时，运行对应验证脚本（如 `node scripts/staging/test-units-idempotency.mjs`、`node scripts/staging/test-pipeline-e2e.mjs`）。
+- **远端持续集成（`.github/workflows/ci.yml`）**：在推送 `main`、发起 PR 或手动触发时并行执行两项检查——Go 检查（挂载临时 PostgreSQL 18 容器，依次执行 `just check`、`just sqlc` 生成代码零漂移校验、`just test-race`、`just test-integration` 与 `just build`）及文档/脚本检查（`scripts/` 下 `.mjs` 语法检查与 `just docs::build`）。
 
 ## 5. 文档站预览与构建
 

@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  go:
+    name: Go (Check, Test & Build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: moon_test
+          POSTGRES_PASSWORD: moon_test
+          POSTGRES_DB: moon_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U moon_test -d moon_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up just
+        uses: extractions/setup-just@v4
+
+      - name: Format and static analysis
+        run: just check
+
+      - name: Verify sqlc generated code is in sync
+        run: |
+          just sqlc
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::internal/store generated files are out of sync. Run 'just sqlc' and commit the changes."
+            git status --short
+            git diff
+            exit 1
+          fi
+
+      - name: Run unit tests with race detector
+        run: just test-race
+
+      - name: Run PostgreSQL integration tests
+        env:
+          DATABASE_URL: postgres://moon_test:moon_test@127.0.0.1:5432/moon_test?sslmode=disable
+        run: just test-integration
+
+      - name: Build server and importer binaries
+        run: just build
+
+  docs-and-scripts:
+    name: Docs & Node Scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: docs/pnpm-lock.yaml
+
+      - name: Set up just
+        uses: extractions/setup-just@v4
+
+      - name: Check Node.js scripts syntax
+        run: |
+          for f in scripts/*.mjs scripts/staging/*.mjs; do
+            node --check "$f"
+          done
+
+      - name: Install VitePress dependencies
+        run: pnpm --dir docs install --frozen-lockfile
+
+      - name: Build VitePress site and check links
+        run: just docs::build
