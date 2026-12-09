@@ -14,6 +14,8 @@ import (
 	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/config"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
+	"github.com/sayafx/moonpsalms-go/internal/media"
+	"github.com/sayafx/moonpsalms-go/internal/objstore"
 	"github.com/sayafx/moonpsalms-go/internal/store"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
@@ -72,7 +74,14 @@ func run() error {
 		return nil
 	}
 	httpapi.SetReleaseMode()
-	handler, err := httpapi.NewRouter(pool, works.NewService(pool), auth.NewService(pool), httpapi.RouterOptions{
+	worksService := works.NewService(pool)
+	var objects media.ObjectStore
+	if cfg.S3 != nil {
+		c := cfg.S3
+		objects = objstore.New(objstore.Options{Endpoint: c.Endpoint, Region: c.Region, Bucket: c.Bucket, AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, UsePathStyle: c.UsePathStyle})
+	}
+	mediaService := media.NewService(worksService, objects, media.NewFetcher(), logger)
+	handler, err := httpapi.NewRouter(pool, worksService, auth.NewService(pool), mediaService, httpapi.RouterOptions{
 		PublicMediaBaseURL:  cfg.PublicMediaBaseURL,
 		AllowedOrigins:      cfg.AdminAllowedOrigins,
 		SessionCookieSecure: cfg.SessionCookieSecure,

@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/sayafx/moonpsalms-go/internal/auth"
+	"github.com/sayafx/moonpsalms-go/internal/media"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
@@ -36,7 +37,18 @@ func (e *InvalidRequestError) Unwrap() error { return e.Err }
 func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 	var invalid *InvalidRequestError
 	var limited *RateLimitError
+	var publish *works.PublishRequirementsError
 	switch {
+	case errors.Is(err, works.ErrPublishRequirementsNotMet):
+		missing := []string{}
+		if errors.As(err, &publish) {
+			missing = append(missing, publish.Missing...)
+		}
+		writeErrorResponse(c, http.StatusUnprocessableEntity, ErrorResponse{Code: "publish_requirements_not_met", Message: "publish requirements not met", Missing: &missing})
+	case errors.Is(err, media.ErrUnavailable):
+		writeErrorResponse(c, http.StatusServiceUnavailable, ErrorResponse{Code: "media_unavailable", Message: "media storage is not configured"})
+	case errors.Is(err, media.ErrInvalidImage) || errors.Is(err, works.ErrInvalidMedia):
+		writeErrorResponse(c, http.StatusBadRequest, ErrorResponse{Code: "invalid_request", Message: "invalid media request"})
 	case errors.Is(err, auth.ErrUnauthenticated):
 		clearSessionCookie(c)
 		writeErrorResponse(c, http.StatusUnauthorized, ErrorResponse{Code: "unauthenticated", Message: "unauthenticated"})

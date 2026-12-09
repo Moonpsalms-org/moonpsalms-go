@@ -4,4 +4,7 @@
 //
 // Offline staging fields and local storage paths remain isolated in this
 // package and are stripped before invoking the domain layer.
+// Optional media synchronization runs after successful created/updated/unchanged
+// upserts, using deduplicated and quota-limited candidates. Per-image failures
+// become report warnings; cancellation and deadlines stop the entire run.
 package importer

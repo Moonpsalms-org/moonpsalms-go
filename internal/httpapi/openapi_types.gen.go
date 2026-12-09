@@ -52,6 +52,69 @@ func (e HealthUnavailableStatus) Valid() bool {
 	}
 }
 
+// Defines values for MediaPatchSetAsCover.
+const (
+	True MediaPatchSetAsCover = true
+)
+
+// Valid indicates whether the value is a known member of the MediaPatchSetAsCover enum.
+func (e MediaPatchSetAsCover) Valid() bool {
+	switch e {
+	case True:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MediaRole.
+const (
+	Banner     MediaRole = "banner"
+	Body       MediaRole = "body"
+	Cover      MediaRole = "cover"
+	Screenshot MediaRole = "screenshot"
+)
+
+// Valid indicates whether the value is a known member of the MediaRole enum.
+func (e MediaRole) Valid() bool {
+	switch e {
+	case Banner:
+		return true
+	case Body:
+		return true
+	case Cover:
+		return true
+	case Screenshot:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MediaSafetyLevel.
+const (
+	Explicit   MediaSafetyLevel = "explicit"
+	Safe       MediaSafetyLevel = "safe"
+	Suggestive MediaSafetyLevel = "suggestive"
+	Unrated    MediaSafetyLevel = "unrated"
+)
+
+// Valid indicates whether the value is a known member of the MediaSafetyLevel enum.
+func (e MediaSafetyLevel) Valid() bool {
+	switch e {
+	case Explicit:
+		return true
+	case Safe:
+		return true
+	case Suggestive:
+		return true
+	case Unrated:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReleaseGroupDisplayGroup.
 const (
 	Base      ReleaseGroupDisplayGroup = "base"
@@ -107,6 +170,22 @@ func (e ListPublicWorksParamsContentRating) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// AdminMedia defines model for AdminMedia.
+type AdminMedia struct {
+	ContentType string           `json:"content_type"`
+	CreatedAt   time.Time        `json:"created_at"`
+	Height      *int32           `json:"height,omitempty"`
+	Id          string           `json:"id"`
+	Role        MediaRole        `json:"role"`
+	SafetyLevel MediaSafetyLevel `json:"safety_level"`
+	SizeBytes   int64            `json:"size_bytes"`
+	SortOrder   int32            `json:"sort_order"`
+	UpdatedAt   time.Time        `json:"updated_at"`
+	Url         string           `json:"url"`
+	Width       *int32           `json:"width,omitempty"`
+	WorkId      string           `json:"work_id"`
 }
 
 // AdminUser defines model for AdminUser.
@@ -177,6 +256,22 @@ type LoginResponse struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	User      AdminUser `json:"user"`
 }
+
+// MediaPatch defines model for MediaPatch.
+type MediaPatch struct {
+	SafetyLevel *MediaSafetyLevel     `json:"safety_level,omitempty"`
+	SetAsCover  *MediaPatchSetAsCover `json:"set_as_cover,omitempty"`
+	SortOrder   *int32                `json:"sort_order,omitempty"`
+}
+
+// MediaPatchSetAsCover defines model for MediaPatch.SetAsCover.
+type MediaPatchSetAsCover bool
+
+// MediaRole defines model for MediaRole.
+type MediaRole string
+
+// MediaSafetyLevel defines model for MediaSafetyLevel.
+type MediaSafetyLevel string
 
 // OfficialLink defines model for OfficialLink.
 type OfficialLink struct {
@@ -273,6 +368,9 @@ type WorkSummary struct {
 	UpdatedAt     time.Time    `json:"updated_at"`
 }
 
+// AdminMediaSuccess defines model for AdminMediaSuccess.
+type AdminMediaSuccess = AdminMedia
+
 // Forbidden defines model for Forbidden.
 type Forbidden = ErrorResponse
 
@@ -282,14 +380,29 @@ type InternalError = ErrorResponse
 // InvalidRequest defines model for InvalidRequest.
 type InvalidRequest = ErrorResponse
 
+// MediaUnavailable defines model for MediaUnavailable.
+type MediaUnavailable = ErrorResponse
+
 // NotFound defines model for NotFound.
 type NotFound = ErrorResponse
+
+// PublishRequirements defines model for PublishRequirements.
+type PublishRequirements = ErrorResponse
 
 // RateLimited defines model for RateLimited.
 type RateLimited = ErrorResponse
 
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = ErrorResponse
+
+// UploadWorkMediaMultipartBody defines body for UploadWorkMedia for multipart/form-data ContentType.
+type UploadWorkMediaMultipartBody struct {
+	// File JPEG, PNG, GIF or WebP; at most 15 MiB and 40 million pixels
+	File        []byte            `json:"file"`
+	Role        MediaRole         `json:"role"`
+	SafetyLevel *MediaSafetyLevel `json:"safety_level,omitempty"`
+	SetAsCover  *bool             `json:"set_as_cover,omitempty"`
+}
 
 // ListPublicWorksParams defines parameters for ListPublicWorks.
 type ListPublicWorksParams struct {
@@ -308,5 +421,11 @@ type ListPublicWorksParamsChannel string
 // ListPublicWorksParamsContentRating defines parameters for ListPublicWorks.
 type ListPublicWorksParamsContentRating string
 
+// UpdateMediaJSONRequestBody defines body for UpdateMedia for application/json ContentType.
+type UpdateMediaJSONRequestBody = MediaPatch
+
 // LoginAdminJSONRequestBody defines body for LoginAdmin for application/json ContentType.
 type LoginAdminJSONRequestBody = LoginRequest
+
+// UploadWorkMediaMultipartRequestBody defines body for UploadWorkMedia for multipart/form-data ContentType.
+type UploadWorkMediaMultipartRequestBody UploadWorkMediaMultipartBody

@@ -23,6 +23,7 @@ TRUSTED_PROXIES=
 - **媒体公开地址**：`cmd/server serve` 可选读取 `PUBLIC_MEDIA_BASE_URL`，默认 `/media`，支持 `https://cdn.example.com/media` 等 HTTP/HTTPS URL 或 `/assets` 等站内路径前缀，去除首尾空白及末尾 `/`；不得包含凭据、查询串或片段，非法值会阻止服务启动。公开查询在 HTTP 层逐段转义存储键并拼接媒体 URL，配置此前缀时应确保部署环境已提供对应媒体托管地址。
 - **后台允许源**：`ADMIN_ALLOWED_ORIGINS` 为逗号分隔的 HTTP/HTTPS Origin 列表，默认 `http://localhost:3000,http://127.0.0.1:3000`；每项仅含 `scheme://host[:port]`，不带末尾 `/`、路径、查询串、片段、凭据或通配符。全部后台写请求（含登录、登出）必须携带精确匹配的 `Origin`，测试客户端和命令行调用也需显式提供。
 - **会话 Cookie 与代理**：`SESSION_COOKIE_SECURE` 仅接受 `true`/`false`，默认 `true`；本地纯 HTTP 联调时显式设为 `false`。`TRUSTED_PROXIES` 默认为空，仅接受真实反向代理的 IP/CIDR 列表；未配置时不采纳 `X-Forwarded-For` 等头，登录限速按连接来源 IP 计数，部署在代理后时需配置其实际地址。
+- **对象存储**：`S3_ENDPOINT` 为不含凭据、查询串与片段的 HTTP/HTTPS URL，`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` 均必填，`S3_REGION` 默认 `auto`，`S3_USE_PATH_STYLE` 为 `true`/`false` 且默认 `false`。服务端完全不设置任何 `S3_*` 变量时允许启动，媒体上传返回 503；一旦设置任一变量（包括空值），启动即校验完整配置。Importer 仅在 `--sync-media=true` 时读取并要求 S3 配置，纯数据库导入不受其影响；程序不加载 AWS profile 文件，密钥仅由进程环境注入。
 - **离线采集变量**：`.env.example` 下半部分的 `NEXTMOE_API_KEY`、`BANGUMI_ACCESS_TOKEN`、`BANGUMI_USER_AGENT`、`VNDB_API_TOKEN` 仅供 `scripts/` 下的 Node.js 离线采集脚本使用，Go 后端进程不读取。
 
 ## 2. 本地 PostgreSQL 连接与迁移
@@ -81,13 +82,17 @@ just import
 
 # 指定其他 JSONL v1.0 文件
 just import path/to/export.jsonl
+
+# 已注入完整 S3 配置时，补齐或同步媒体候选（截图默认最多 8 张）
+go run ./cmd/importer --file path/to/export.jsonl --sync-media --max-screenshots 8
 ```
 
-- 当前 `--sync-media` 默认 `false`（传 `true` 返回未实现错误），首次导入的作品与发布项均为 `draft`。
-- 标准输出打印缩进 JSON 报告（含 `total`、`created`、`updated`、`unchanged`、`skipped_tombstones`、`skipped_rows`、`failed` 与逐行 `details`）：
-  - 重跑相同数据，或仅修改了已被 `locked_fields` 锁定的字段时，保留原 `updated_at` 并计为 `unchanged`（`last_import_hash` 仍记录最新输入哈希）。
+- `--sync-media` 默认 `false`；启用后 `created`、`updated`、`unchanged` 行均尝试媒体同步。`--max-screenshots` 默认 8，0 表示不转存截图，负数报错；首次导入的作品与发布项仍为 `draft`。
+- 标准输出打印缩进 JSON 报告（含 `total`、`created`、`updated`、`unchanged`、`skipped_tombstones`、`skipped_rows`、`failed`、`media_warnings` 与逐行 `details`）：
+  - 作品聚合未变化，或变化全部被 `locked_fields` 拦截时，作品入库阶段保留原 `updated_at` 并计为 `unchanged`（`last_import_hash` 仍记录最新输入哈希）；后续媒体发生实际展示变更时，仍会推进父作品时间。
   - `skipped_tombstones` 按被跳过的墓碑实体计数，`skipped_rows` 仅统计因作品级墓碑整行跳过的记录。
   - 普通单行校验或唯一冲突失败回滚该行事务并继续后续行，最终以非零退出码结束；收到 `SIGINT`/`SIGTERM` 取消或超时则立即中止，被中断行不计入 `failed`。
+  - 媒体失败记录于每行 `media_warnings` 并累计汇总计数，不回滚已提交的作品或将其标为失败；媒体取消与超时会停止整个运行。按来源预检包含软删墓碑，已有或删除过的来源不会重新下载；单图限制、候选优先级与补偿边界见[媒体架构契约](./architecture.md#媒体事务与对象补偿)。
 - 28 条样本基线连续导入两次后，库内应有 28 条作品、28 条资源发布项、28 条分流（含 8 条多卷）及 628 条外部引用，二次重跑应全部为 `unchanged`。
 
 ### 启动 HTTP 服务与健康检查
@@ -118,6 +123,12 @@ go run ./cmd/server create-admin --username admin
 `create-admin` 仅加载基础数据库与日志配置，不依赖 HTTP 配置；密码必须为 12～128 字节，用户名去除首尾空白后为 1～64 字符且不含空白或控制字符。命令不接受 `--password` 或位置密码参数；stdin 模式只取首行并移除末尾 CR/LF。重置操作会在同一事务中重新启用管理员并删除其全部旧会话，成功日志仅记录完成事件。
 
 `POST /api/admin/session` 使用 `{username, password}` JSON 登录，成功返回 `{user, expires_at}` 并签发有效期 7 天的 HttpOnly Cookie；`DELETE /api/admin/session` 需携带该 Cookie 与允许的 Origin，成功撤销并返回 204。过期、禁用或被重置的会话返回 401 并清 Cookie，非管理员返回 403；登录每个客户端 IP 每分钟最多 10 次，超限返回 429 与 `Retry-After`，进程重启后限速窗口重置。
+
+### 后台媒体联调
+
+媒体上传、更新与软删均携带管理员 Cookie 和允许的 Origin。上传使用 `multipart/form-data`：`file` 必填，`role` 为 `cover` / `banner` / `screenshot` / `body`，可选 `safety_level` 默认 `unrated`，`set_as_cover=true` 仅允许封面角色；服务忽略文件名和上传 MIME，以实际图片识别结果命名对象。文件最大 15 MiB，宽高不超过 10000、总像素不超过 4000 万；支持 JPEG/PNG/GIF 和基于 RIFF 块头校验的 WebP。
+
+`PATCH /api/admin/media/{id}` 接收 `safety_level`、`sort_order`、`set_as_cover: true` JSON；`DELETE /api/admin/media/{id}` 保留对象和来源墓碑，仅软删记录。已公开作品当前封面禁止删除，返回 422 与 `missing: ["cover"]`；需先替换封面或下架作品。对象上传成功但登记结果未决时，日志中的 `storage_key` 用于核查；查库失败时对象会保留，不应直接按失败请求批量删对象。
 
 ## 4. 测试体系与静态检查
 

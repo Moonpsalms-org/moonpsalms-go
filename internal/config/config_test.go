@@ -41,6 +41,7 @@ func TestLoadServer(t *testing.T) {
 					t.Fatalf("unset DATABASE_URL: got %v, want nil", err)
 				}
 			}
+			clearS3(t)
 			got, err := config.LoadServer()
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Load error: got %v, want error=%v", err, tt.wantErr)
@@ -91,6 +92,7 @@ func TestPublicMediaBaseURL(t *testing.T) {
 			t.Setenv("SESSION_COOKIE_SECURE", "")
 			t.Setenv("TRUSTED_PROXIES", "")
 			t.Setenv("PUBLIC_MEDIA_BASE_URL", tt.input)
+			clearS3(t)
 			got, err := config.LoadServer()
 			if (err != nil) != tt.invalid || got.PublicMediaBaseURL != tt.want {
 				t.Fatalf("media base: got %q err=%v, want %q invalid=%t", got.PublicMediaBaseURL, err, tt.want, tt.invalid)

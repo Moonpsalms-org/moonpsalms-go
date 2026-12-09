@@ -12,12 +12,13 @@ import (
 )
 
 type Detail struct {
-	Line        int                `json:"line"`
-	WorkKey     string             `json:"work_key,omitempty"`
-	Status      string             `json:"status"`
-	Error       string             `json:"error,omitempty"`
-	ReviewBasis []ReviewBasis      `json:"review_basis,omitempty"`
-	Skipped     []works.ImportSkip `json:"skipped,omitempty"`
+	Line          int                `json:"line"`
+	WorkKey       string             `json:"work_key,omitempty"`
+	Status        string             `json:"status"`
+	Error         string             `json:"error,omitempty"`
+	ReviewBasis   []ReviewBasis      `json:"review_basis,omitempty"`
+	Skipped       []works.ImportSkip `json:"skipped,omitempty"`
+	MediaWarnings []string           `json:"media_warnings,omitempty"`
 }
 
 type Report struct {
@@ -28,6 +29,7 @@ type Report struct {
 	SkippedTombstones int      `json:"skipped_tombstones"`
 	SkippedRows       int      `json:"skipped_rows"`
 	Failed            int      `json:"failed"`
+	MediaWarnings     int      `json:"media_warnings"`
 	Details           []Detail `json:"details"`
 }
 
@@ -40,10 +42,13 @@ type Upserter interface {
 // Invalid rows are reported and processing continues; cancellation or reader errors stop the run.
 // The caller must unblock a pending input.Read if the input can block during cancellation.
 // Each scanner token is limited to 16 MiB, including any delimiter buffered by the scanner.
-func Run(ctx context.Context, input io.Reader, service Upserter, channel string) (Report, error) {
+func Run(ctx context.Context, input io.Reader, service Upserter, channel string, mediaOptions MediaOptions) (Report, error) {
 	report := Report{Details: []Detail{}}
 	if channel != "galgame" && channel != "rpg" {
 		return report, errors.New("default-channel must be galgame or rpg")
+	}
+	if mediaOptions.MaxScreenshots < 0 {
+		return report, errors.New("max-screenshots must be nonnegative")
 	}
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
@@ -80,6 +85,22 @@ func Run(ctx context.Context, input io.Reader, service Upserter, channel string)
 					report.Unchanged++
 				case "skipped_tombstone":
 					report.SkippedRows++
+				}
+				if mediaOptions.Syncer != nil && (result.Status == "created" || result.Status == "updated" || result.Status == "unchanged") {
+					for _, candidate := range selectMediaCandidates(row.MediaCandidates, mediaOptions.MaxScreenshots) {
+						_, syncErr := mediaOptions.Syncer.Import(ctx, result.WorkID, candidate)
+						if ctxErr := ctx.Err(); ctxErr != nil {
+							syncErr = ctxErr
+						}
+						if errors.Is(syncErr, context.Canceled) || errors.Is(syncErr, context.DeadlineExceeded) {
+							report.Details = append(report.Details, detail)
+							return report, syncErr
+						}
+						if syncErr != nil {
+							detail.MediaWarnings = append(detail.MediaWarnings, syncErr.Error())
+							report.MediaWarnings++
+						}
+					}
 				}
 			}
 		}

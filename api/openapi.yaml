@@ -3,6 +3,101 @@ info:
   title: Moonpsalms API
   version: 0.1.0
 paths:
+  /api/admin/works/{id}/media:
+    post:
+      operationId: uploadWorkMedia
+      summary: Upload an image to a work
+      security:
+        - adminSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, role]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  x-go-type: '[]byte'
+                  description: JPEG, PNG, GIF or WebP; at most 15 MiB and 40 million pixels
+                role:
+                  $ref: '#/components/schemas/MediaRole'
+                safety_level:
+                  $ref: '#/components/schemas/MediaSafetyLevel'
+                set_as_cover: {type: boolean, default: false}
+      responses:
+        '201':
+          $ref: '#/components/responses/AdminMediaSuccess'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/MediaUnavailable'
+  /api/admin/media/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string}
+    patch:
+      operationId: updateMedia
+      security:
+        - adminSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaPatch'
+      responses:
+        '200':
+          $ref: '#/components/responses/AdminMediaSuccess'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: deleteMedia
+      security:
+        - adminSession: []
+      responses:
+        '204':
+          description: Media soft-deleted and source tombstone retained
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/PublishRequirements'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/admin/session:
     post:
       operationId: loginAdmin
@@ -162,6 +257,33 @@ components:
         maxLength: 64
         pattern: '^[A-Za-z0-9._-]+$'
   responses:
+    AdminMediaSuccess:
+      description: Managed media metadata
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminMedia'
+    MediaUnavailable:
+      description: Object storage is not configured
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PublishRequirements:
+      description: Change would remove a required published cover; missing contains cover
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     Unauthenticated:
       description: Invalid credentials or missing, expired, revoked or disabled-account session
       headers:
@@ -204,7 +326,7 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
     NotFound:
-      description: Work does not exist or is not publicly visible
+      description: Resource does not exist or is not visible
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -222,6 +344,40 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    MediaRole:
+      type: string
+      enum: [cover, banner, screenshot, body]
+    MediaSafetyLevel:
+      type: string
+      enum: [safe, suggestive, explicit, unrated]
+      default: unrated
+    MediaPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        safety_level:
+          $ref: '#/components/schemas/MediaSafetyLevel'
+        sort_order: {type: integer, format: int32}
+        set_as_cover: {type: boolean, enum: [true]}
+    AdminMedia:
+      type: object
+      additionalProperties: false
+      required: [id, work_id, role, url, content_type, size_bytes, safety_level, sort_order, created_at, updated_at]
+      properties:
+        id: {type: string}
+        work_id: {type: string}
+        role:
+          $ref: '#/components/schemas/MediaRole'
+        url: {type: string}
+        content_type: {type: string}
+        size_bytes: {type: integer, format: int64}
+        width: {type: integer, format: int32}
+        height: {type: integer, format: int32}
+        safety_level:
+          $ref: '#/components/schemas/MediaSafetyLevel'
+        sort_order: {type: integer, format: int32}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
     LoginRequest:
       type: object
       additionalProperties: false

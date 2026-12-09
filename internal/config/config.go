@@ -21,6 +21,7 @@ type Server struct {
 	AdminAllowedOrigins []string
 	SessionCookieSecure bool
 	TrustedProxies      []string
+	S3                  *S3
 }
 
 func LoadBase() (Base, error) {
@@ -65,9 +66,14 @@ func LoadServer() (Server, error) {
 	if err != nil {
 		return Server{}, err
 	}
+	s3, err := LoadS3(false)
+	if err != nil {
+		return Server{}, err
+	}
 	return Server{
 		Base: base, HTTPAddr: addr, PublicMediaBaseURL: mediaBase,
 		AdminAllowedOrigins: origins, SessionCookieSecure: secure, TrustedProxies: proxies,
+		S3: s3,
 	}, nil
 }
 

@@ -10,6 +10,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
+	"github.com/sayafx/moonpsalms-go/internal/media"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
@@ -28,26 +30,33 @@ func TestWriteError(t *testing.T) {
 		status     int
 		code       string
 		fields     map[string]string
+		missing    []string
+		hasMissing bool
 		retryAfter string
 		clearC     bool
 		logged     bool
 	}{
-		{"unauthenticated", auth.ErrUnauthenticated, http.StatusUnauthorized, "unauthenticated", nil, "", true, false},
-		{"wrapped unauthenticated", fmt.Errorf("session: %w", auth.ErrUnauthenticated), http.StatusUnauthorized, "unauthenticated", nil, "", true, false},
-		{"forbidden", auth.ErrForbidden, http.StatusForbidden, "forbidden", nil, "", false, false},
-		{"wrapped forbidden", fmt.Errorf("role: %w", auth.ErrForbidden), http.StatusForbidden, "forbidden", nil, "", false, false},
-		{"rate limited subsecond", &httpapi.RateLimitError{RetryAfter: 100 * time.Millisecond}, http.StatusTooManyRequests, "rate_limited", nil, "1", false, false},
-		{"rate limited zero", &httpapi.RateLimitError{RetryAfter: 0}, http.StatusTooManyRequests, "rate_limited", nil, "1", false, false},
-		{"rate limited ceiling", &httpapi.RateLimitError{RetryAfter: 2500 * time.Millisecond}, http.StatusTooManyRequests, "rate_limited", nil, "3", false, false},
-		{"not found", works.ErrNotFound, http.StatusNotFound, "not_found", nil, "", false, false},
-		{"wrapped not found", fmt.Errorf("read work: %w", works.ErrNotFound), http.StatusNotFound, "not_found", nil, "", false, false},
-		{"conflict", works.ErrConflict, http.StatusConflict, "conflict", nil, "", false, false},
-		{"wrapped conflict", fmt.Errorf("write work: %w", works.ErrConflict), http.StatusConflict, "conflict", nil, "", false, false},
-		{"invalid parameter", &httpapi.InvalidRequestError{Fields: map[string]string{"page": "must be positive"}}, http.StatusBadRequest, "invalid_request", map[string]string{"page": "must be positive"}, "", false, false},
-		{"invalid request without fields", &httpapi.InvalidRequestError{}, http.StatusBadRequest, "invalid_request", nil, "", false, false},
-		{"invalid request empty fields", &httpapi.InvalidRequestError{Fields: map[string]string{}}, http.StatusBadRequest, "invalid_request", nil, "", false, false},
-		{"wrapped invalid request", fmt.Errorf("request: %w", &httpapi.InvalidRequestError{Err: errors.New("private decode details")}), http.StatusBadRequest, "invalid_request", nil, "", false, false},
-		{"unclassified", internalErr, http.StatusInternalServerError, "internal_error", nil, "", false, true},
+		{"publish requirements with missing", &works.PublishRequirementsError{Missing: []string{"cover"}}, http.StatusUnprocessableEntity, "publish_requirements_not_met", nil, []string{"cover"}, true, "", false, false},
+		{"publish requirements sentinel", works.ErrPublishRequirementsNotMet, http.StatusUnprocessableEntity, "publish_requirements_not_met", nil, []string{}, true, "", false, false},
+		{"media unavailable", media.ErrUnavailable, http.StatusServiceUnavailable, "media_unavailable", nil, nil, false, "", false, false},
+		{"invalid image", media.ErrInvalidImage, http.StatusBadRequest, "invalid_request", nil, nil, false, "", false, false},
+		{"invalid media", works.ErrInvalidMedia, http.StatusBadRequest, "invalid_request", nil, nil, false, "", false, false},
+		{"unauthenticated", auth.ErrUnauthenticated, http.StatusUnauthorized, "unauthenticated", nil, nil, false, "", true, false},
+		{"wrapped unauthenticated", fmt.Errorf("session: %w", auth.ErrUnauthenticated), http.StatusUnauthorized, "unauthenticated", nil, nil, false, "", true, false},
+		{"forbidden", auth.ErrForbidden, http.StatusForbidden, "forbidden", nil, nil, false, "", false, false},
+		{"wrapped forbidden", fmt.Errorf("role: %w", auth.ErrForbidden), http.StatusForbidden, "forbidden", nil, nil, false, "", false, false},
+		{"rate limited subsecond", &httpapi.RateLimitError{RetryAfter: 100 * time.Millisecond}, http.StatusTooManyRequests, "rate_limited", nil, nil, false, "1", false, false},
+		{"rate limited zero", &httpapi.RateLimitError{RetryAfter: 0}, http.StatusTooManyRequests, "rate_limited", nil, nil, false, "1", false, false},
+		{"rate limited ceiling", &httpapi.RateLimitError{RetryAfter: 2500 * time.Millisecond}, http.StatusTooManyRequests, "rate_limited", nil, nil, false, "3", false, false},
+		{"not found", works.ErrNotFound, http.StatusNotFound, "not_found", nil, nil, false, "", false, false},
+		{"wrapped not found", fmt.Errorf("read work: %w", works.ErrNotFound), http.StatusNotFound, "not_found", nil, nil, false, "", false, false},
+		{"conflict", works.ErrConflict, http.StatusConflict, "conflict", nil, nil, false, "", false, false},
+		{"wrapped conflict", fmt.Errorf("write work: %w", works.ErrConflict), http.StatusConflict, "conflict", nil, nil, false, "", false, false},
+		{"invalid parameter", &httpapi.InvalidRequestError{Fields: map[string]string{"page": "must be positive"}}, http.StatusBadRequest, "invalid_request", map[string]string{"page": "must be positive"}, nil, false, "", false, false},
+		{"invalid request without fields", &httpapi.InvalidRequestError{}, http.StatusBadRequest, "invalid_request", nil, nil, false, "", false, false},
+		{"invalid request empty fields", &httpapi.InvalidRequestError{Fields: map[string]string{}}, http.StatusBadRequest, "invalid_request", nil, nil, false, "", false, false},
+		{"wrapped invalid request", fmt.Errorf("request: %w", &httpapi.InvalidRequestError{Err: errors.New("private decode details")}), http.StatusBadRequest, "invalid_request", nil, nil, false, "", false, false},
+		{"unclassified", internalErr, http.StatusInternalServerError, "internal_error", nil, nil, false, "", false, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -66,6 +75,13 @@ func TestWriteError(t *testing.T) {
 			}
 			if response.Code != tt.status || body.Code != tt.code || body.RequestId != "error-test" || body.Message == "" || ranAfterError {
 				t.Fatalf("error response: got status=%d body=%+v next=%t, want status=%d code=%q request_id=error-test and aborted", response.Code, body, ranAfterError, tt.status, tt.code)
+			}
+			if tt.hasMissing {
+				if body.Missing == nil || !slices.Equal(*body.Missing, tt.missing) {
+					t.Fatalf("missing: got %v, want %v", body.Missing, tt.missing)
+				}
+			} else if body.Missing != nil {
+				t.Fatalf("missing: got %v, want omitted", *body.Missing)
 			}
 			if got := response.Header().Get("Retry-After"); got != tt.retryAfter {
 				t.Fatalf("Retry-After: got %q, want %q", got, tt.retryAfter)

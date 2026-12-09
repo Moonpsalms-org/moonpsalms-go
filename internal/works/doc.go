@@ -11,4 +11,11 @@
 // parent work row before modifying child records. Import updates resolve field
 // locks on source columns before deriving dependent release attributes and skip
 // soft-deleted tombstones without reviving them.
+//
+// Media writes also belong to this package and lock the parent work before any
+// asset mutation. Imported sources deduplicate across live rows and tombstones;
+// manual cover selection locks cover_media_id. Published covers cannot be
+// deleted. Actual display-media changes advance the parent work timestamp.
+// MediaNotCommittedError marks known rollbacks; other registration errors may
+// require storage-key reconciliation before removing the uploaded object.
 package works

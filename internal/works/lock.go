@@ -12,6 +12,7 @@ const (
 	WorkFieldCompanies     = "companies"
 	WorkFieldOfficialLinks = "official_links"
 	WorkFieldContentRating = "content_rating"
+	WorkFieldCoverMediaID  = "cover_media_id"
 
 	ReleaseFieldDisplayGroup       = "display_group"
 	ReleaseFieldResourceRole       = "resource_role"

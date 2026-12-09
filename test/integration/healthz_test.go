@@ -16,7 +16,7 @@ import (
 
 func testPublicRouter(t *testing.T, pinger httpapi.Pinger, catalog httpapi.WorkCatalog, mediaBase string, logger *slog.Logger) http.Handler {
 	t.Helper()
-	router, err := httpapi.NewRouter(pinger, catalog, nil, httpapi.RouterOptions{PublicMediaBaseURL: mediaBase, SessionCookieSecure: true}, logger)
+	router, err := httpapi.NewRouter(pinger, catalog, nil, nil, httpapi.RouterOptions{PublicMediaBaseURL: mediaBase, SessionCookieSecure: true}, logger)
 	if err != nil {
 		t.Fatal(err)
 	}

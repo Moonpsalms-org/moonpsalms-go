@@ -22,7 +22,7 @@ func TestImporterIdempotencyAndUpdatedAtPreserved(t *testing.T) {
 	pool, service := integrationDB(t)
 	input := bytes.Join(lines, []byte("\n"))
 
-	first, err := importer.Run(context.Background(), bytes.NewReader(input), service, "galgame")
+	first, err := importer.Run(context.Background(), bytes.NewReader(input), service, "galgame", importer.MediaOptions{})
 	if err != nil || first.Total != len(lines) || first.Created != len(lines) || first.Failed != 0 {
 		t.Fatalf("first import: total=%d created=%d failed=%d err=%v", first.Total, first.Created, first.Failed, err)
 	}
@@ -38,7 +38,7 @@ func TestImporterIdempotencyAndUpdatedAtPreserved(t *testing.T) {
 
 	time.Sleep(15 * time.Millisecond)
 
-	second, err := importer.Run(context.Background(), bytes.NewReader(input), service, "rpg")
+	second, err := importer.Run(context.Background(), bytes.NewReader(input), service, "rpg", importer.MediaOptions{})
 	if err != nil || second.Unchanged != len(lines) || second.Updated != 0 || second.Created != 0 || second.Failed != 0 {
 		t.Fatalf("second import: unchanged=%d updated=%d created=%d failed=%d err=%v", second.Unchanged, second.Updated, second.Created, second.Failed, err)
 	}
@@ -344,7 +344,7 @@ func TestImporterReportContinuesAfterFailure(t *testing.T) {
 	lines := goldenLines(t)
 	input := bytes.Join([][]byte{lines[0], []byte(`{"schema_version":"2.0"}`), lines[1]}, []byte("\n"))
 
-	report, err := importer.Run(context.Background(), bytes.NewReader(input), service, "galgame")
+	report, err := importer.Run(context.Background(), bytes.NewReader(input), service, "galgame", importer.MediaOptions{})
 	if err != nil || report.Total != 3 || report.Created != 2 || report.Failed != 1 || len(report.Details) != 3 || report.Details[1].Line != 2 {
 		t.Fatalf("unexpected report counters: total=%d created=%d failed=%d err=%v", report.Total, report.Created, report.Failed, err)
 	}

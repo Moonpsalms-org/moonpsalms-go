@@ -2,12 +2,14 @@ package httpapi
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sayafx/moonpsalms-go/internal/auth"
+	"github.com/sayafx/moonpsalms-go/internal/media"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
@@ -35,6 +37,14 @@ type SessionService interface {
 	Logout(context.Context, string) error
 }
 
+// MediaManager handles media I/O outside works-owned database transactions.
+// Implementations must honor context cancellation and support concurrent calls.
+type MediaManager interface {
+	Upload(context.Context, io.Reader, media.UploadOptions) (works.ManagedMedia, error)
+	Update(context.Context, string, works.MediaUpdate) (works.ManagedMedia, error)
+	Delete(context.Context, string) error
+}
+
 // RouterOptions contains validated server configuration. Cookie security must be
 // set explicitly from config.LoadServer, whose default is true. Nil trusted
 // proxies disables trust in all forwarded client IP headers.
@@ -52,7 +62,7 @@ func SetReleaseMode() { gin.SetMode(gin.ReleaseMode) }
 // with request logging, panic recovery, and administrator session routes.
 // Options come from config.LoadServer; an empty media prefix defaults to /media.
 // Configure the mode before constructing handlers or serving concurrent requests.
-func NewRouter(pinger Pinger, catalog WorkCatalog, sessions SessionService, options RouterOptions, logger *slog.Logger) (http.Handler, error) {
+func NewRouter(pinger Pinger, catalog WorkCatalog, sessions SessionService, mediaService MediaManager, options RouterOptions, logger *slog.Logger) (http.Handler, error) {
 	router := gin.New()
 	if err := router.SetTrustedProxies(options.TrustedProxies); err != nil {
 		return nil, err
@@ -60,6 +70,7 @@ func NewRouter(pinger Pinger, catalog WorkCatalog, sessions SessionService, opti
 	router.Use(RequestID(), RequestLog(logger), Recover(logger), cookiePolicy(options.SessionCookieSecure), RequireAdminOrigin(options.AllowedOrigins, logger))
 	registerPublicWorks(router, catalog, options.PublicMediaBaseURL, logger)
 	registerSessions(router, sessions, logger)
+	registerMedia(router, mediaService, sessions, options.PublicMediaBaseURL, logger)
 	router.NoRoute(func(c *gin.Context) {
 		writeErrorResponse(c, http.StatusNotFound, ErrorResponse{Code: "not_found", Message: "not found"})
 	})

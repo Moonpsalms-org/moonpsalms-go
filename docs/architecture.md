@@ -1,7 +1,7 @@
 # 后端架构现状
 
 > 本文档仅记录仓库**当前已落地运行**的 Go 代码拓扑、包依赖护栏、数据库约束意图与离线导入契约。
-> 尚未实现的在线业务接口、鉴权与媒体转存规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
+> 尚未实现的后台作品编辑、发布与元数据辅助规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
 
 Moonpsalms-go 后端采用单一 Go module 下的模块化单体架构（Go + Gin + sqlc + pgx + PostgreSQL），编译为在线服务 `cmd/server` 与离线入库工具 `cmd/importer` 两个独立二进制入口，配合 Node.js 离线暂存管道（见[离线导入暂存管道](./staging-pipeline.md)）运行。
 
@@ -17,6 +17,8 @@ moonpsalms-go/
 ├── internal/
 │   ├── works/            # 作品业务层（公开只读查询与作品/资源写入口：跨表事务、字段锁与派生规则）
 │   ├── auth/             # 单站长密码哈希、账号初始化/重置与 PostgreSQL 会话校验、创建、撤销
+│   ├── media/            # 图片校验、安全抓图、对象上传及补偿；调用 works 媒体事务
+│   ├── objstore/         # 显式配置的 S3 兼容 Put/Delete 适配器
 │   ├── importer/         # JSONL v1.0 严格解码、跨语言 canonical SHA-256 校验与流式调度（含 testdata/ 金样）
 │   ├── httpapi/          # Gin HTTP 接入层（公开作品查询、OpenAPI DTO、请求 ID、日志、严格 JSON 解码与错误映射）
 │   ├── store/            # 数据访问层（sqlc 生成代码 + pgxpool 脱敏建连、WithTx 事务封装、goose 迁移执行器）
@@ -38,15 +40,23 @@ flowchart TD
     CmdServer --> Store["internal/store"]
     CmdServer --> Works["internal/works"]
     CmdServer --> Auth["internal/auth"]
+    CmdServer --> Media["internal/media"]
+    CmdServer --> Objstore["internal/objstore"]
 
     CmdImporter["cmd/importer"] --> Importer["internal/importer"]
     CmdImporter --> Works
     CmdImporter --> Config
     CmdImporter --> Store
+    CmdImporter --> Media
+    CmdImporter --> Objstore
 
     Importer --> Works
+    Importer --> Media
     HTTPAPI --> Works
     HTTPAPI --> Auth
+    HTTPAPI --> Media
+    Media --> Works
+    Media --> Objstore
     Auth --> Store
     Works --> Store
     Store --> Migrations["db/migrations"]
@@ -56,7 +66,7 @@ flowchart TD
 
 1. **严格单向依赖**：传输与入口层（`httpapi`、`importer`）→ 业务层（`works`）→ 数据层（`store`）。`cmd/server` 不引用 `internal/importer`，离线导入逻辑不打入在线服务运行路径。
 2. **传输层隔离**：`*gin.Context` 严格停留在 `internal/httpapi`；业务层方法首参固定为 `context.Context`，不感知 HTTP 状态码或 CLI 参数。
-3. **写路径与事务收口**：作品及资源写入集中在 `internal/works`，账号与会话写入集中在 `internal/auth`；`httpapi` 与 `importer` 不直接调用 `store` 执行写操作，跨表写入统一通过 `store.WithTx` 在同一数据库事务内完成。
+3. **写路径与事务收口**：作品、资源及媒体记录写入集中在 `internal/works`，账号与会话写入集中在 `internal/auth`；`media` 仅负责事务外图片与对象 I/O，调用 `works` 执行媒体事务，不形成循环依赖或嵌套事务。`httpapi` 与 `importer` 不直接调用 `store`，跨表写入统一通过 `store.WithTx` 在同一数据库事务内完成。
 4. **显式装配与按需小接口**：配置、日志、连接池与业务服务均在 `cmd/*/main.go` 显式构造注入，无包级可变业务状态、无 `init()` 驱动注册副作用、无 DI 框架；仅在消费方需要解耦边界时定义最小接口。
 5. **错误链与凭据安全边界**：
    - 连接池初始化（`internal/store`）对畸形 `DATABASE_URL` 解析错误执行完全脱敏；建连与探活失败时剥离持有连接配置的驱动错误外壳并屏蔽密码文本，同时保留底层根因供 `errors.Is` / `errors.As` 判断。
@@ -65,7 +75,7 @@ flowchart TD
    - `cmd/server` 显式配置请求头读取（5s）、请求体读取（15s）、响应写入（30s）与空闲连接（60s）超时，停机时提供 10s 优雅退出与强制关闭兜底。
    - HTTP 恢复中间件（`internal/httpapi`）对 `http.ErrAbortHandler` 原样重抛交还标准库处理；响应流已开始写出后发生 panic 时仅记录堆栈并中止连接，不拼入残缺 500 JSON。
 
-生产包依赖门禁随 `just test` 运行：单次 `go list` 只检查生产代码的直接与传递依赖，不将测试导入纳入限制。除上述在线入口隔离外，业务层与存储层（含 `works`、`auth` 及后续的 `media`、`metadata`、`objstore`）禁止传递依赖 Gin 或 `httpapi`；`works`、`store` 禁止直接导入 `net/http`，`httpapi`、`importer` 禁止直接导入 `store`。
+生产包依赖门禁随 `just test` 运行：单次 `go list` 只检查生产代码的直接与传递依赖，不将测试导入纳入限制。除上述在线入口隔离外，业务层与存储层（`works`、`auth`、`media`、`objstore` 及后续的 `metadata`）禁止传递依赖 Gin 或 `httpapi`；`works`、`store` 禁止直接导入 `net/http`，`httpapi`、`importer` 禁止直接导入 `store`。
 
 ### HTTP 契约与错误边界
 
@@ -74,6 +84,17 @@ flowchart TD
 - `/healthz` 保持 `200 {"status":"ok"}` 与 `503 {"status":"unavailable"}`；其他错误使用统一模型，必填 `code`、`message`、`request_id`，可选字段级错误 `fields` 与发布缺失项 `missing`。未知路由返回 `404 not_found`，响应开始前的 panic 返回 `500 internal_error`。
 - `httpapi.WriteError` 将包装后的 `works.ErrNotFound` 映射为 `404 not_found`，将 `works.ErrConflict` 映射为 `409 conflict`，将参数校验与 JSON 解码错误映射为 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
 - 严格 JSON 解码由处理器显式指定正数请求体上限，拒绝未知结构体字段与首个 JSON 值后的额外内容；尾随空白也计入总字节数限制，解码错误交由集中错误映射返回 400。
+
+### 媒体事务与对象补偿
+
+- **存储适配与启用边界**：`objstore` 仅封装 S3 兼容的 `Put` / `Delete`，使用已批准 AWS SDK v2 的核心、静态凭据和 S3 子模块；显式注入端点与凭据，不加载 AWS profile 或其他凭据链。上传使用可重读字节流和已知 `ContentLength`，只在协议要求时启用请求校验和。服务端未设置任何 `S3_*` 变量时仍可查询、登录和维护媒体元数据，上传返回 `503 media_unavailable`；任一 S3 变量已设置则启动时要求完整合法配置，离线 `--sync-media` 同样要求完整配置。
+- **格式与资源边界**：忽略外站 Content-Type 和文件名后缀，按内容接受 JPEG、PNG、GIF、WebP。单图最多 15 MiB，宽高均为 1～10000 且总像素不超过 4000 万；JPEG/PNG/GIF 先解码尺寸再执行标准库解码，WebP 仅使用标准库验证 RIFF 容器和 VP8/VP8L/VP8X 块头、解析尺寸，不实现完整像素解码。计算字节 SHA-256，并以安全随机 UUID v4 生成 `works/<work_id>/<uuid>.<ext>` 唯一对象键。
+- **抓图网络边界**：仅接受无凭据与片段的 HTTP/HTTPS URL，单图下载总超时 20 秒，最多跟随 5 次重定向并逐次校验 URL。下载传输禁用环境代理，每次 DNS 解析后检查全部地址，拒绝回环、私网、链路本地、CGNAT、多播、未指定地址及对应 IPv4-mapped IPv6，再直接拨号已验证 IP；不会在校验之后按域名重新拨号。
+- **事务宿主与封面**：所有媒体登记、更新、软删均在 `works` 的事务中先锁未软删父作品行，再校验或修改媒体。导入在抓图前按包含墓碑的 `(work_id, source_url)` 预检，并在登记事务内复核去重；仅当封面字段未锁定且当前没有有效未软删封面时自动绑定导入封面。人工上传或更新只有 `cover` 角色可设置封面，并将 `cover_media_id` 并入字段锁（`locked_fields`）。
+- **删除与更新时间**：删除已公开作品当前封面返回携带 `missing: ["cover"]` 的 `works.PublishRequirementsError`，统一映射为 `422 publish_requirements_not_met`；未公开作品先清空当前封面引用，再软删媒体。软删保留来源墓碑和对象文件。`cover`、`banner`、`screenshot` 的实际新增、字段修改、排序或软删，以及封面引用实际改变，均在同一事务刷新父作品 `updated_at`；普通 `body` 变更、无变化更新和仅增加现有封面的字段锁不推进作品时间。
+- **补偿与提交未决**：对象先上传，随后独立执行作品媒体事务。业务拒绝、作品不存在、去重跳过或已确认回滚时，用独立 5 秒上下文尽力删除本次唯一新对象；并发去重绝不删除已有记录的对象。连接中断等提交结果未决时，用独立 5 秒上下文按 `storage_key` 查库，仅查明无记录才删除；已存在或查询失败均保留对象，并记录对象键告警供人工核查，清理失败同样告警，不引入媒体 GC 或新状态机。
+- **后台媒体契约**：三个端点均要求允许的 Origin 和管理员会话。`POST /api/admin/works/{id}/media` 接收单个 `file` 及 `role`、可选 `safety_level`（默认 `unrated`）、`set_as_cover`，整体 multipart 请求上限为 15 MiB 加 64 KiB；成功返回 201。`PATCH /api/admin/media/{id}` 修改分级、排序或设置封面，返回 200；`DELETE /api/admin/media/{id}` 软删成功返回 204。响应 `AdminMedia` 显式输出管理所需元数据与格式化 URL，不输出存储键、哈希或原始来源地址。
+- **离线同步规则**：启用 `--sync-media` 后，作品结果为 `created`、`updated`、`unchanged` 都执行候选同步，仅跳过作品墓碑和失败行；同 URL 角色按 `cover > banner > screenshot` 去重，只有没有主封面候选时才采用 `cover_sfw`。同 URL 与 sexual/violence 维度合并取 `explicit > suggestive > unrated > safe` 的更严格等级；字符串按已知等级解析，数值保守归档为 `0 → safe`、`0 < n <= 1 → suggestive`、`n > 1 → explicit`，负数、未知或 `null` 为 `unrated`。去重后才应用默认 8 张的截图配额。单图失败写入 `Detail.MediaWarnings` 并累计 `Report.MediaWarnings`，不将已入库作品计为失败；遇取消或超时则终止整个运行，已完成的作品事务保持提交结果。
 
 ### 管理员鉴权、会话与同源写保护
 
@@ -98,7 +119,7 @@ flowchart TD
 
 ## 3. 数据库表关系与约束设计意图
 
-完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。`00001_init.sql` 已初始化全部 7 张核心表（其中 `works`、`resource_releases`、`download_mirrors`、`external_source_refs` 已接入导入读写，作品、资源、分流与 `media_assets` 已接入公开只读查询，`users`、`sessions` 已接入管理员鉴权；媒体写入能力由后续切片接入）。
+完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。全部 7 张核心表均已接入相应读写路径：作品、资源、分流和外部引用用于离线入库，媒体用于上传、转存与公开查询，账号与会话用于管理员鉴权。
 
 ```mermaid
 erDiagram
@@ -127,7 +148,7 @@ erDiagram
 1. **线格式校验与跨语言哈希复算**（`internal/importer`）：
    - 顶层记录拒绝未知字段（单行上限 16 MiB），强制校验必填数组、连续正整数分卷号 `part_no`，以及不含敏感查询参数的 `http`/`https` 链接。
    - 剔除 `content_hash` 后，严格按 ECMAScript `JSON.stringify` 数字格式、`-0` 归零、UTF-16 键序及原始 `<>&` / `U+2028` / `U+2029` 规则重算 canonical SHA-256，与版本化金样 `internal/importer/testdata/golden_v1.jsonl` 对齐。
-   - 进入业务层前剥离审核依据（`review_basis`）、媒体候选（`media_candidates`）与 OpenList 本地目录字段，仅向 `internal/works` 传递领域聚合数据。
+   - 从作品入库聚合剥离审核依据（`review_basis`）、媒体候选（`media_candidates`）与 OpenList 本地目录字段，仅向 `internal/works` 传递领域聚合数据；媒体候选另行去重、求值与裁剪后交由 `internal/media` 转存。
 2. **逐行独立事务与取消语义**（`internal/importer`）：
    - 单行解析失败或业务唯一冲突仅回滚该行事务，记入输出 JSON 报告的失败明细并继续处理后续行，CLI 最终以非零状态码退出。
    - 收到 `context.Context` 取消或超时信号（如 `SIGINT` / `SIGTERM`）时立即中止后续处理并向上返回取消错误，被中断的行不计入业务失败计数。
