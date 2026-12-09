@@ -41,6 +41,8 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 		writeErrorResponse(c, http.StatusBadRequest, response)
 	case errors.Is(err, works.ErrConflict):
 		writeErrorResponse(c, http.StatusConflict, ErrorResponse{Code: "conflict", Message: "conflict"})
+	case errors.Is(err, works.ErrNotFound):
+		writeErrorResponse(c, http.StatusNotFound, ErrorResponse{Code: "not_found", Message: "not found"})
 	default:
 		logger.ErrorContext(c.Request.Context(), "http request failed", "request_id", RequestIDFromContext(c.Request.Context()), "err", err)
 		writeErrorResponse(c, http.StatusInternalServerError, ErrorResponse{Code: "internal_error", Message: "internal server error"})

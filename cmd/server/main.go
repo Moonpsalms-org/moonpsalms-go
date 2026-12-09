@@ -14,6 +14,7 @@ import (
 	"github.com/sayafx/moonpsalms-go/internal/config"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
 	"github.com/sayafx/moonpsalms-go/internal/store"
+	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
 func main() {
@@ -54,7 +55,7 @@ func run() error {
 	httpapi.SetReleaseMode()
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(pool, logger),
+		Handler:           httpapi.NewRouter(pool, works.NewService(pool), cfg.PublicMediaBaseURL, logger),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

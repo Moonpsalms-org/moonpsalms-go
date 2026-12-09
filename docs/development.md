@@ -12,10 +12,12 @@ Go 二进制进程（`cmd/server`、`cmd/importer`）直接读取操作系统环
 DATABASE_URL=postgres://root:REPLACE_WITH_LOCAL_PASSWORD@127.0.0.1:5432/moon?sslmode=disable
 HTTP_ADDR=:8080
 LOG_LEVEL=info
+PUBLIC_MEDIA_BASE_URL=/media
 ```
 
 - **凭据安全约束**：密码含特殊字符时需做 URL 编码；直接运行 `go run` 或使用 IDE 调试时通过 Shell 环境或运行配置挂载 `.env`，严禁将真实连接串或密钥写入命令行参数、代码、日志或版本库。
 - **配置分层**：`cmd/importer` 与 `cmd/server migrate` 仅通过 `config.LoadBase()` 读取 `DATABASE_URL` 和 `LOG_LEVEL`（默认 `info`）；`cmd/server serve` 通过 `config.LoadServer()` 额外读取 `HTTP_ADDR`（默认 `:8080`）。
+- **媒体公开地址**：`cmd/server serve` 可选读取 `PUBLIC_MEDIA_BASE_URL`，默认 `/media`，支持 `https://cdn.example.com/media` 等 HTTP/HTTPS URL 或 `/assets` 等站内路径前缀，去除首尾空白及末尾 `/`；不得包含凭据、查询串或片段，非法值会阻止服务启动。公开查询在 HTTP 层逐段转义存储键并拼接媒体 URL，配置此前缀时应确保部署环境已提供对应媒体托管地址。
 - **离线采集变量**：`.env.example` 下半部分的 `NEXTMOE_API_KEY`、`BANGUMI_ACCESS_TOKEN`、`BANGUMI_USER_AGENT`、`VNDB_API_TOKEN` 仅供 `scripts/` 下的 Node.js 离线采集脚本使用，Go 后端进程不读取。
 
 ## 2. 本地 PostgreSQL 连接与迁移
@@ -89,6 +91,9 @@ just import path/to/export.jsonl
 just dev
 # 另开终端验证存活与数据库探活（可达返回 200，失败记录告警日志并返回 503）
 curl --fail http://127.0.0.1:8080/healthz
+# 公开作品分页列表与按 slug 查询详情（仅返回已公开且未软删的作品）
+curl --fail 'http://127.0.0.1:8080/api/v1/works?page=1&page_size=20&channel=galgame'
+curl --fail http://127.0.0.1:8080/api/v1/works/example-slug
 ```
 
 服务收到 `SIGINT` 或 `SIGTERM` 后最多等待 10 秒完成活跃请求优雅退出。

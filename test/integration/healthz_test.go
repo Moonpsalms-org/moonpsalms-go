@@ -11,11 +11,12 @@ import (
 	"testing"
 
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
+	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
 func TestHealthzWithPostgres(t *testing.T) {
 	pool, _ := integrationDB(t)
-	router := httpapi.NewRouter(pool, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router := httpapi.NewRouter(pool, works.NewService(pool), "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
 
 	connected := httptest.NewRecorder()
 	router.ServeHTTP(connected, httptest.NewRequest(http.MethodGet, "/healthz", nil))

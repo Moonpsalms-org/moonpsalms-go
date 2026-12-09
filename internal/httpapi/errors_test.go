@@ -28,6 +28,8 @@ func TestWriteError(t *testing.T) {
 		fields map[string]string
 		logged bool
 	}{
+		{"not found", works.ErrNotFound, http.StatusNotFound, "not_found", nil, false},
+		{"wrapped not found", fmt.Errorf("read work: %w", works.ErrNotFound), http.StatusNotFound, "not_found", nil, false},
 		{"conflict", works.ErrConflict, http.StatusConflict, "conflict", nil, false},
 		{"wrapped conflict", fmt.Errorf("write work: %w", works.ErrConflict), http.StatusConflict, "conflict", nil, false},
 		{"invalid parameter", &httpapi.InvalidRequestError{Fields: map[string]string{"page": "must be positive"}}, http.StatusBadRequest, "invalid_request", map[string]string{"page": "must be positive"}, false},

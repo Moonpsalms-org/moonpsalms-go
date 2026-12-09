@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/sayafx/moonpsalms-go/internal/config"
@@ -23,12 +24,13 @@ func TestLoadServer(t *testing.T) {
 		{name: "missing database", unsetDatabase: true, wantErr: true},
 		{name: "empty database", wantErr: true},
 		{name: "whitespace database", databaseURL: " \t\n", wantErr: true},
-		{name: "defaults", databaseURL: exampleURL, want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "info"}, HTTPAddr: ":8080"}},
-		{name: "custom values", databaseURL: exampleURL, httpAddr: "127.0.0.1:9090", logLevel: "debug", want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "debug"}, HTTPAddr: "127.0.0.1:9090"}},
+		{name: "defaults", databaseURL: exampleURL, want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "info"}, HTTPAddr: ":8080", PublicMediaBaseURL: "/media"}},
+		{name: "custom values", databaseURL: exampleURL, httpAddr: "127.0.0.1:9090", logLevel: "debug", want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "debug"}, HTTPAddr: "127.0.0.1:9090", PublicMediaBaseURL: "/media"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("DATABASE_URL", tt.databaseURL)
 			t.Setenv("HTTP_ADDR", tt.httpAddr)
+			t.Setenv("PUBLIC_MEDIA_BASE_URL", "")
 			t.Setenv("LOG_LEVEL", tt.logLevel)
 			if tt.unsetDatabase {
 				if err := os.Unsetenv("DATABASE_URL"); err != nil {
@@ -45,6 +47,49 @@ func TestLoadServer(t *testing.T) {
 			base, baseErr := config.LoadBase()
 			if base != tt.want.Base || (baseErr != nil) != tt.wantErr {
 				t.Fatalf("LoadBase: got %+v err=%v, want %+v error=%t", base, baseErr, tt.want.Base, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestPublicMediaBaseURL(t *testing.T) {
+	for _, tt := range []struct {
+		name, input, want string
+		invalid           bool
+	}{
+		{"empty default", "", "/media", false},
+		{"whitespace default", " \t", "/media", false},
+		{"site path trailing slash", "/assets/", "/assets", false},
+		{"site path multiple trailing slashes", " /assets/images/// ", "/assets/images", false},
+		{"root path", "/", "/", false},
+		{"https origin trailing slash", "https://cdn.example.test/", "https://cdn.example.test", false},
+		{"https with path and trailing slashes", " https://cdn.example.test/media/// ", "https://cdn.example.test/media", false},
+		{"http with port", "http://localhost:8080", "http://localhost:8080", false},
+		{"relative path", "images", "", true},
+		{"protocol relative", "//evil.com", "", true},
+		{"missing host", "https://", "", true},
+		{"ftp scheme", "ftp://cdn.example.test", "", true},
+		{"javascript scheme", "javascript:alert(1)", "", true},
+		{"query string", "/images?q=1", "", true},
+		{"empty query marker", "/images?", "", true},
+		{"fragment", "/images#fragment", "", true},
+		{"empty fragment marker", "/images#", "", true},
+		{"credentials", "https://user:pass@cdn.example.test", "", true},
+		{"backslash", "/images\\escape", "", true},
+		{"invalid port", "https://cdn.example.test:invalid", "", true},
+		{"newline control char", "/images\npart", "", true},
+		{"tab control char", "/images\tpart", "", true},
+		{"del control char", "/images\x7fpart", "", true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "postgres://example@localhost/moon")
+			t.Setenv("PUBLIC_MEDIA_BASE_URL", tt.input)
+			got, err := config.LoadServer()
+			if (err != nil) != tt.invalid || got.PublicMediaBaseURL != tt.want {
+				t.Fatalf("media base: got %q err=%v, want %q invalid=%t", got.PublicMediaBaseURL, err, tt.want, tt.invalid)
+			}
+			if err != nil && !strings.Contains(err.Error(), "PUBLIC_MEDIA_BASE_URL") {
+				t.Fatalf("config error: got %v, want environment variable name", err)
 			}
 		})
 	}
@@ -74,7 +119,7 @@ func TestNewLogger(t *testing.T) {
 			logger.Log(context.Background(), tt.threshold, "included")
 			var entry struct{ Level, Msg string }
 			if err := json.Unmarshal(output.Bytes(), &entry); err != nil {
-				t.Fatal(err)
+				t.Fatalf("unmarshal log: got err=%v, want nil", err)
 			}
 			if entry.Level != tt.threshold.String() || entry.Msg != "included" {
 				t.Fatalf("log entry: got %+v, want level=%q msg=included", entry, tt.threshold.String())

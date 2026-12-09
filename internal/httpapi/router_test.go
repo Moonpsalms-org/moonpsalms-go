@@ -39,7 +39,7 @@ func TestHealthz(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&output, nil))
-			router := httpapi.NewRouter(pingFunc(func(context.Context) error { return tt.err }), logger)
+			router := httpapi.NewRouter(pingFunc(func(context.Context) error { return tt.err }), nil, "", logger)
 			response := httptest.NewRecorder()
 			request := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 			request.Header.Set("X-Request-Id", "health-test")
@@ -68,7 +68,7 @@ func TestRecoverAbortHandler(t *testing.T) {
 	for _, abort := range []error{http.ErrAbortHandler, fmt.Errorf("abort response: %w", http.ErrAbortHandler)} {
 		t.Run(abort.Error(), func(t *testing.T) {
 			var output bytes.Buffer
-			router := httpapi.NewRouter(pingFunc(func(context.Context) error { panic(abort) }), slog.New(slog.NewJSONHandler(&output, nil)))
+			router := httpapi.NewRouter(pingFunc(func(context.Context) error { panic(abort) }), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))
 			response := httptest.NewRecorder()
 			defer func() {
 				if got := recover(); got != abort {
@@ -117,7 +117,7 @@ func TestHealthzContext(t *testing.T) {
 			t.Errorf("ping timeout: got deadline=%v remaining=%v, want 0 < remaining <= 2s", ok, remaining)
 		}
 		return nil
-	}), slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	}), nil, "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	if pingCtx == nil {
 		t.Fatal("ping context: got nil, want a deadline context")
@@ -132,7 +132,7 @@ func TestRecoverMiddleware(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
 	router := httpapi.NewRouter(pingFunc(func(context.Context) error {
 		panic("unexpected failure")
-	}), logger)
+	}), nil, "", logger)
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	request.Header.Set("X-Request-Id", "panic-test")
@@ -187,7 +187,7 @@ func TestNoRoute(t *testing.T) {
 			router := httpapi.NewRouter(pingFunc(func(context.Context) error {
 				t.Fatal("unknown route called the health checker")
 				return nil
-			}), slog.New(slog.NewJSONHandler(&output, nil)))
+			}), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))
 			request := httptest.NewRequest(http.MethodGet, "/does-not-exist", nil)
 			if tt.requestID != "" {
 				request.Header.Set("X-Request-Id", tt.requestID)

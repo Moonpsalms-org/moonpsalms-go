@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"strings"
 )
@@ -15,7 +16,8 @@ type Base struct {
 
 type Server struct {
 	Base
-	HTTPAddr string
+	HTTPAddr           string
+	PublicMediaBaseURL string
 }
 
 func LoadBase() (Base, error) {
@@ -41,7 +43,22 @@ func LoadServer() (Server, error) {
 	if addr == "" {
 		addr = ":8080"
 	}
-	return Server{Base: base, HTTPAddr: addr}, nil
+	mediaBase := strings.TrimSpace(os.Getenv("PUBLIC_MEDIA_BASE_URL"))
+	if mediaBase == "" {
+		mediaBase = "/media"
+	}
+	u, err := url.Parse(mediaBase)
+	if err != nil || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(mediaBase, "\\\r\n\t") || strings.Contains(mediaBase, "#") {
+		return Server{}, errors.New("PUBLIC_MEDIA_BASE_URL must be an http/https URL or an absolute site path without credentials, query or fragment")
+	}
+	if !((u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" && u.Opaque == "") && !(u.Scheme == "" && u.Host == "" && strings.HasPrefix(mediaBase, "/") && !strings.HasPrefix(mediaBase, "//")) {
+		return Server{}, errors.New("PUBLIC_MEDIA_BASE_URL must be an http/https URL or an absolute site path")
+	}
+	mediaBase = strings.TrimRight(mediaBase, "/")
+	if mediaBase == "" {
+		mediaBase = "/"
+	}
+	return Server{Base: base, HTTPAddr: addr, PublicMediaBaseURL: mediaBase}, nil
 }
 
 func NewLogger(w io.Writer, level string) (*slog.Logger, error) {

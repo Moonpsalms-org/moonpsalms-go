@@ -29,7 +29,7 @@ flowchart LR
 
 | 待建包 / 文件 | 目标职责 | 边界禁令 |
 | :--- | :--- | :--- |
-| `internal/works`（`work.go` / `release.go` / `mirror.go` / `publish.go` / `guard.go`） | 前台查询检索；后台三态 `PATCH` 编辑与字段加锁/解锁；草稿硬删与曾公开作品软删；发布校验与最后可用分流守卫 | 不引用 `gin`、`net/http` 或 CLI 参数 |
+| `internal/works` | 后台三态 `PATCH` 编辑与字段加锁/解锁；草稿硬删与曾公开作品软删；发布校验与最后可用分流守卫 | 不引用 `gin`、`net/http` 或 CLI 参数 |
 | `internal/auth` + `db/queries/auth.sql` + `server create-admin` | 单站长账号初始化、Argon2id 密码哈希、PostgreSQL 会话创建/校验/销毁 | Cookie 读写留在 `httpapi` |
 | `internal/media` + `internal/objstore` + `db/queries/media.sql` | S3/B2 兼容客户端；后台图片上传；供 `importer` 按 `source_url` 幂等转存候选图 | 不处理游戏下载分流文件；不引入独立媒体 GC 状态机 |
 | `internal/metadata` | 后台按指定 VNDB / Bangumi / NextMoe ID 拉取单条详情辅助填充空白字段 | 不写数据库；不重复实现离线批量搜索与 API 缓存 |
@@ -38,12 +38,11 @@ flowchart LR
 
 ### 2.1 方法规划与删除策略
 
-- **作品**：`ListWorks`、`GetWorkBySlug`、`CreateWork`、`UpdateWork`（三态 `PATCH`：区分未传 / 显式 `null` / 有值，仅将实际变更的导入覆盖列并入 `locked_fields`，并预留单字段解锁能力）、`PublishWork`、`TakeDownWork`、`DeleteWork`。
+- **作品**：`CreateWork`、`UpdateWork`（三态 `PATCH`：区分未传 / 显式 `null` / 有值，仅将实际变更的导入覆盖列并入 `locked_fields`，并预留单字段解锁能力）、`PublishWork`、`TakeDownWork`、`DeleteWork`。
   - **删除策略**：曾公开作品（`published_at IS NOT NULL`）仅允许软删；从未公开的草稿（`published_at IS NULL`）允许硬删。
   - **草稿硬删事务顺序**：锁 `works` 行并确认 `published_at IS NULL` → 读取暂存所属 `media_assets` 的 `storage_key` → 置 `works.cover_media_id = NULL` → 删除该作品及其所属发布项的 `external_source_refs` → 删除 `works`（外键级联删除 `media_assets`、`resource_releases`、`download_mirrors`）；事务提交后 best-effort 删除对象存储文件，失败记录对象键日志供人工清理。
 - **资源发布项**：`CreateRelease`、`UpdateRelease`、`ReorderReleases`、`DeleteRelease`（硬删未公开草稿发布项前须先锁所属 `works` 行并清理其 `external_source_refs`）。
 - **下载分流**：`CreateMirror`、`UpdateMirror`、`ReorderMirrors`、`DeleteMirror`（`url` 与 `files` 共用 `'endpoints'` 锁键）。
-- **动态列表筛选**：使用 `sqlc.narg()` 处理可选筛选参数（`channel`、`content_rating`、关键词匹配 `title` 与 `aliases`），固定排序 `updated_at DESC, id DESC`，不引入查询构建库。
 
 ### 2.2 发布校验（`PublishWork`）
 
@@ -69,12 +68,12 @@ flowchart LR
 
 ## 3. HTTP API 路由与错误映射规格
 
-### 3.1 待建端点清单（`GET /healthz` 已落地）
+### 3.1 待建端点清单
+
+已落地的健康检查与公开作品列表、详情查询见[后端架构现状](../architecture.md)。
 
 | 路径 | 用途 | 鉴权 |
 | :--- | :--- | :--- |
-| `GET /api/v1/works` | 前台作品列表：分页、频道筛选、关键词搜索（仅 `published` 且未软删） | 公开 |
-| `GET /api/v1/works/:slug` | 前台作品详情：基础信息、媒体（含 `safety_level`）、按 `display_group` 分组的可用资源与分流、官方链接、`content_rating` | 公开 |
 | `POST /api/admin/session`、`DELETE /api/admin/session` | 站长登录（签发 `HttpOnly`/`SameSite=Lax` Cookie）、登出 | 公开 / 会话 |
 | `GET/POST /api/admin/works`、`GET/PATCH/DELETE /api/admin/works/:id` | 后台作品列表、创建草稿、三态 `PATCH` 更新、删除 | 管理员会话 |
 | `POST /api/admin/works/:id/publish`、`POST /api/admin/works/:id/takedown` | 发布校验并公开、下架 | 管理员会话 |
@@ -87,11 +86,11 @@ flowchart LR
 
 ### 3.2 集中错误映射（`httpapi/errors.go`）
 
-已落地的 `works.ErrConflict`、参数与 JSON 解码错误及未分类错误映射见[HTTP 契约与错误边界](../architecture.md#http-契约与错误边界)。下列映射在对应业务包与错误落地时接入：
+已落地的错误映射见[HTTP 契约与错误边界](../architecture.md#http-契约与错误边界)。下列映射在对应业务包与错误落地时接入：
 
 | 业务错误 | HTTP 状态码 | 响应要点 |
 | :--- | :--- | :--- |
-| `works.ErrNotFound` / `media.ErrNotFound` | `404` | 统一错误码 `not_found` |
+| `media.ErrNotFound` | `404` | 统一错误码 `not_found` |
 | `works.ErrLastActiveMirror` | `409` | 错误码 `last_active_mirror` |
 | `works.ErrPublishRequirementsNotMet` | `422` | 返回 `missing[]` 缺失项清单 |
 | `auth.ErrUnauthenticated` | `401` | 清除失效 Cookie |

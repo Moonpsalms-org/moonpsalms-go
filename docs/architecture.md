@@ -15,9 +15,9 @@ moonpsalms-go/
 │   ├── server/           # 在线入口：serve（HTTP 服务）/ migrate（数据库迁移）
 │   └── importer/         # 离线入口：读取版本化 JSONL v1.0 幂等写入主库
 ├── internal/
-│   ├── works/            # 核心业务层（全仓唯一主库写入口：跨表事务、字段锁与发布项派生规则）
+│   ├── works/            # 核心业务层（公开只读查询与全仓唯一主库写入口：跨表事务、字段锁与派生规则）
 │   ├── importer/         # JSONL v1.0 严格解码、跨语言 canonical SHA-256 校验与流式调度（含 testdata/ 金样）
-│   ├── httpapi/          # Gin HTTP 接入层（OpenAPI DTO、请求 ID、日志、严格 JSON 解码、错误映射与 GET /healthz）
+│   ├── httpapi/          # Gin HTTP 接入层（公开作品查询、OpenAPI DTO、请求 ID、日志、严格 JSON 解码与错误映射）
 │   ├── store/            # 数据访问层（sqlc 生成代码 + pgxpool 脱敏建连、WithTx 事务封装、goose 迁移执行器）
 │   └── config/           # 环境变量分层加载与 slog JSON 日志初始化
 ├── api/                  # OpenAPI 3.0.3 契约与 models-only 生成配置
@@ -35,9 +35,10 @@ flowchart TD
     CmdServer["cmd/server"] --> HTTPAPI["internal/httpapi"]
     CmdServer --> Config["internal/config"]
     CmdServer --> Store["internal/store"]
+    CmdServer --> Works["internal/works"]
 
     CmdImporter["cmd/importer"] --> Importer["internal/importer"]
-    CmdImporter --> Works["internal/works"]
+    CmdImporter --> Works
     CmdImporter --> Config
     CmdImporter --> Store
 
@@ -64,15 +65,25 @@ flowchart TD
 
 ### HTTP 契约与错误边界
 
-- `api/openapi.yaml` 是 HTTP 线格式的唯一事实源，当前描述 `GET /healthz` 的 200、503 与 500 响应；`just api-generate` 使用固定版本的 `oapi-codegen`，仅向 `internal/httpapi` 生成 DTO，不生成服务端路由。CI 同时检查 OpenAPI 与 sqlc 生成代码零漂移，测试通过 `kin-openapi` 校验实际探活及恢复响应。
+- `api/openapi.yaml` 是 HTTP 线格式的唯一事实源，描述健康检查与公开作品列表、详情的响应；`just api-generate` 使用固定版本的 `oapi-codegen`，仅向 `internal/httpapi` 生成 DTO，不生成服务端路由。CI 同时检查 OpenAPI 与 sqlc 生成代码零漂移，测试通过 `kin-openapi` 校验实际成功与错误响应。
 - 最外层请求 ID 中间件仅采纳长度为 1～64 且字符属于 `[A-Za-z0-9._-]` 的 `X-Request-Id`，否则使用标准库安全随机源生成 16 字节并编码为 32 位十六进制 ID。ID 写入响应头与请求上下文，请求日志、panic 日志、错误日志及探活告警均包含 `request_id`。
 - `/healthz` 保持 `200 {"status":"ok"}` 与 `503 {"status":"unavailable"}`；其他错误使用统一模型，必填 `code`、`message`、`request_id`，可选字段级错误 `fields` 与发布缺失项 `missing`。未知路由返回 `404 not_found`，响应开始前的 panic 返回 `500 internal_error`。
-- `httpapi.WriteError` 将包装后的 `works.ErrConflict` 映射为 `409 conflict`，将参数校验与 JSON 解码错误映射为 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
+- `httpapi.WriteError` 将包装后的 `works.ErrNotFound` 映射为 `404 not_found`，将 `works.ErrConflict` 映射为 `409 conflict`，将参数校验与 JSON 解码错误映射为 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
 - 严格 JSON 解码由处理器显式指定正数请求体上限，拒绝未知结构体字段与首个 JSON 值后的额外内容；尾随空白也计入总字节数限制，解码错误交由集中错误映射返回 400。
+
+### 公开作品查询与可见性
+
+`cmd/server` 显式构造 `works.Service` 并注入 `httpapi.WorkCatalog`，HTTP 接入层负责参数校验、DTO 白名单映射与媒体 URL 格式化，不直接引用 `store`；业务层返回领域模型与媒体存储键（`storage_key`），不依赖 HTTP 或 OpenAPI DTO。
+
+- **列表**（`GET /api/v1/works`）：按 `updated_at DESC, id DESC` 返回 `items`、`total`、`page` 与 `page_size`，页码默认 1，单页默认 20、最大 50；支持频道（`channel`）、内容分级（`content_rating`）和最多 100 字符的关键词（`q`）筛选。SQL 使用 `sqlc.narg()` 表示可选条件，对标题与别名进行不区分大小写的子串匹配，并转义 `%`、`_`、`\` 以按字面量搜索。计数与当前页共享只读快照，越界页保留总数并返回空数组。
+- **详情**（`GET /api/v1/works/{slug}`）：`ListPublicWorks` 与 `GetPublicWorkBySlug` 均在只读 `REPEATABLE READ` 事务内读取，避免多次查询跨越并发修改或下架而产生撕裂结果；未公开、软删或不存在的作品统一返回 `works.ErrNotFound`，不暴露隐藏状态。
+- **四层过滤**：作品必须已公开且未软删；媒体必须归属当前作品且未软删；发布项必须归属当前作品、已公开且未软删；分流必须隶属上述可见发布项、状态为 `active` 且未软删。列表通过带归属及软删条件的封面关联排除失效封面；详情按封面引用匹配有效封面，选择排序最前的横幅并输出截图，媒体、发布项和分流各按 `sort_order ASC, created_at ASC, id ASC` 稳定排序。
+- **下载分组**：没有可见 `active` 分流的发布项不输出，详情仅按 `base`、`patch_tool`、`extra` 顺序输出非空分组；数组字段为空时均输出 `[]`。公开 DTO 不含导入幂等键、字段锁、来源追踪、软删标记、媒体存储键与原始来源地址或 `origin`，通过明确字段映射隔离持久化结构。
+- **媒体地址**：可选配置 `PUBLIC_MEDIA_BASE_URL` 接受无凭据、查询串及片段的 HTTP/HTTPS URL 或以单个 `/` 开头的站内路径前缀，去除首尾空白及末尾 `/`；未配置时使用 `/media`。HTTP 层逐段转义存储键后拼接 URL，业务层不拼接域名；该前缀仅定义公开地址，媒体托管服务由部署环境提供。
 
 ## 3. 数据库表关系与约束设计意图
 
-完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。`00001_init.sql` 已初始化全部 7 张核心表（其中 `works`、`resource_releases`、`download_mirrors`、`external_source_refs` 已接入导入读写；`media_assets`、`users`、`sessions` 已就绪表结构与约束，供后续业务切片接入）。
+完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。`00001_init.sql` 已初始化全部 7 张核心表（其中 `works`、`resource_releases`、`download_mirrors`、`external_source_refs` 已接入导入读写，作品、资源、分流与 `media_assets` 已接入公开只读查询；媒体写入、`users`、`sessions` 业务能力由后续切片接入）。
 
 ```mermaid
 erDiagram
