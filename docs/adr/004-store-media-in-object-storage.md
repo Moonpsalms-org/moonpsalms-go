@@ -23,4 +23,4 @@
 
 ## 参考
 
-- [媒体资源设计](../design/MEDIA_ASSET.md)
+- [媒体资源设计](../archive/design/MEDIA_ASSET.md)

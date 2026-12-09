@@ -1,7 +1,7 @@
 # MVP 施工规范
 
-> **本文件是 MVP 阶段的唯一施工依据。**
-> `PRD.md`、`docs/design/*` 和 `docs/planning/*` 保留作远期参考，冲突时以本文件为准。写 MVP 时只需守住这里的范围和 **5 条护栏**，不需要反复回翻远期文档。
+> **本文件是 MVP 阶段的产品范围与验收依据。**
+> 已落地的后端现状见[后端架构现状](../architecture.md)，待落地的后端接口与服务规格见[待实现后端切片规格](./upcoming-slices.md)；`docs/archive/*` 保留作远期参考，冲突时以本文件为准。
 
 ## 1. MVP 目标与前提
 
@@ -20,7 +20,7 @@
 1. **拉取 OpenList 清单**：通过 OpenList API 导出本地清单快照，后续步骤全部离线消费快照，方便反复重跑。
 2. **文件名分类与配对**：按规则把文件归类（本体 / 补丁 / DLC / 附属资料 / 忽略项），提取干净的游戏名和基础版本/语言信息，方便把同一游戏的文件聚合起来去匹配外部条目。
 3. **聚合元数据**：调用 **NextMoe、VNDB、Bangumi** 的 HTTP API（优先级 `NextMoe > VNDB > Bangumi`），同时支持解析 **Hexo 旧站项目源码**（Markdown / Frontmatter）；各数据源在本地独立暂存库（`moonpsalms_staging`）做缓存与限流，按固定优先级合并，不乱覆盖。
-   - *注：`hibikari` 作为潜在补充源先记为待调研，不阻塞 MVP；暂存库 4 表结构与护栏见[离线导入暂存库设计](../drafts/STAGING_DATABASE.md)。*
+   - *注：`hibikari` 作为潜在补充源先记为待调研，不阻塞 MVP；暂存库 4 表结构与护栏见[离线导入暂存管道](../staging-pipeline.md)。*
 4. **中间清单审核（人工 + LLM 协作）**：在暂存库完成置信度分档与审核（规则高置信度自动通过；命名模糊、匹配不准或冲突项交高性价比 LLM 初筛与人工确认），通过校验后导出版本化、可读的 JSONL 中间清单，**不直接写业务主库**。
 5. **幂等入库**：Go `cmd/importer` 读取版本化 JSONL，按事务经业务层把作品、`ResourceRelease`、`DownloadMirror`（OpenList 链接）和外部 ID 映射写入 PostgreSQL 主库。重复跑导入只做安全更新，**绝不覆盖后台人工改过的字段**。
 
@@ -73,7 +73,7 @@
 | 暂不引入 | **Redis / 消息队列 / 独立搜索引擎** | 等真实遇到性能或异步重试痛点再加 |
 
 **开工前待调研拍板项**：
-- 仓库目录布局、Go 分包/分层方式、数据库迁移（`goose`）与动态筛选写法（`sqlc.narg()`）：已定稿，见[后端代码架构（MVP 定稿）](../drafts/BACKEND_ARCHITECTURE.md)与 [ADR-010](../adr/010-backend-layered-architecture-and-import-contract.md)。
+- 仓库目录布局、Go 分包/分层方式、数据库迁移（`goose`）与动态筛选写法（`sqlc.narg()`）：已落地核心骨架，详见[后端架构现状](../architecture.md)、[待实现后端切片规格](./upcoming-slices.md)与 [ADR-010](../adr/010-backend-layered-architecture-and-import-contract.md)。
 - 前端目录组织、前后端接口契约同步方式与 UI 组件方案。
 
 **顺手守住 3 条工程底线**（不花大时间，但能省掉大麻烦）：
@@ -85,7 +85,7 @@
 
 ### 验收标准
 
-- [ ] 用独立导入 CLI 跑通 20~50 条样本：OpenList 扫描分类 → 暂存库多源聚合（NextMoe / VNDB / Bangumi + 可选 Hexo 源码）→ 审核并导出版本化 JSONL → Go `cmd/importer` 幂等入库（OpenList 分流）。
+- [x] 用独立导入 CLI 跑通 20~50 条样本：OpenList 扫描分类 → 暂存库多源聚合（NextMoe / VNDB / Bangumi + 可选 Hexo 源码）→ 审核并导出版本化 JSONL → Go `cmd/importer` 幂等入库（OpenList 分流）。
 - [ ] 前台能正常浏览列表、搜索、查看详情与下载链接，缺字段时不破版，NSFW 页面带 `noindex` 和基础遮罩。
 - [ ] 管理员能登录 `/admin` 维护作品、资源与分流，并触发发布校验与最后一条分流拦截。
 - [ ] Docker Compose 公网部署可访问（HTTPS + 数据库持久化与备份）。

@@ -24,4 +24,4 @@ Moonpsalms-go 第一版聚焦 Galgame、视觉小说（VN）和 RPG，但后续�
 
 ## 参考
 
-- [领域模型设计](../design/DOMAIN_MODEL.md)
+- [领域模型设计](../archive/design/DOMAIN_MODEL.md)

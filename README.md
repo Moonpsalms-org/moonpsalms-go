@@ -16,8 +16,7 @@
 │   └── config/          # LoadBase / LoadServer 环境配置与 slog 初始化
 ├── db/
 │   ├── migrations/      # goose 版本化 SQL 迁移（嵌入二进制）
-│   ├── queries/         # sqlc 查询源文件
-│   └── README.md        # 本地 postgres18/moon 连接说明
+│   └── queries/         # sqlc 查询源文件
 ├── test/
 │   └── integration/     # 跨层 PostgreSQL 集成测试（//go:build integration）
 ├── scripts/             # 离线数据采集与暂存库管道脚本
@@ -45,4 +44,4 @@ just dev               # 启动本地服务（GET /healthz）
 just docs::dev         # 启动文档站预览
 ```
 
-环境变量模板见 [.env.example](./.env.example)，本地数据库连接与排错见 [db/README.md](./db/README.md)，MVP 架构定稿见 [docs/drafts/BACKEND_ARCHITECTURE.md](./docs/drafts/BACKEND_ARCHITECTURE.md)。
+环境变量模板见 [.env.example](./.env.example)，本地数据库连接与测试指南见 [docs/development.md](./docs/development.md)，已落地架构现状见 [docs/architecture.md](./docs/architecture.md)。

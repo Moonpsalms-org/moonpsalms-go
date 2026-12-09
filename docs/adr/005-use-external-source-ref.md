@@ -21,5 +21,5 @@
 
 ## 参考
 
-- [外部元数据导入设计](../design/METADATA_IMPORT.md)
-- [领域模型设计](../design/DOMAIN_MODEL.md)
+- [外部元数据导入设计](../archive/design/METADATA_IMPORT.md)
+- [领域模型设计](../archive/design/DOMAIN_MODEL.md)

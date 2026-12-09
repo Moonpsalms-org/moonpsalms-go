@@ -22,5 +22,5 @@
 
 ## 参考
 
-- [技术栈 RFC](../decisions/TECH_STACK_RFC.md)
-- [MVP 范围](../product/MVP_SCOPE.md)
+- [技术栈 RFC](../archive/tech-stack-rfc.md)
+- [MVP 范围](../roadmap/mvp-scope.md)

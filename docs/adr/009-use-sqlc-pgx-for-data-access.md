@@ -24,6 +24,6 @@ Go 后端数据访问层采用 sqlc 与 pgx，并遵守以下工程约定：
 
 ## 参考
 
-- [技术栈 RFC](../decisions/TECH_STACK_RFC.md)
-- [领域模型设计](../design/DOMAIN_MODEL.md)
-- [资源模型设计](../design/RESOURCE_MODEL.md)
+- [技术栈 RFC](../archive/tech-stack-rfc.md)
+- [领域模型设计](../archive/design/DOMAIN_MODEL.md)
+- [资源模型设计](../archive/design/RESOURCE_MODEL.md)

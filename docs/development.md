@@ -1,0 +1,110 @@
+# 本地开发与测试指南
+
+本文档说明 Moonpsalms-go 的本地环境配置、PostgreSQL 迁移、离线样本入库、双层测试体系及文档站构建流程。
+
+## 1. 环境变量与本地配置
+
+Go 二进制进程（`cmd/server`、`cmd/importer`）直接读取操作系统环境变量，代码内不自动加载 `.env`。
+
+本地开发在仓库根目录参考 `.env.example` 创建 `.env`（已被 `.gitignore` 忽略），根目录 `justfile` 已启用 `set dotenv-load`，执行 `just` 命令时会自动向子进程注入环境变量：
+
+```text
+DATABASE_URL=postgres://root:REPLACE_WITH_LOCAL_PASSWORD@127.0.0.1:5432/moon?sslmode=disable
+HTTP_ADDR=:8080
+LOG_LEVEL=info
+```
+
+- **凭据安全约束**：密码含特殊字符时需做 URL 编码；直接运行 `go run` 或使用 IDE 调试时通过 Shell 环境或运行配置挂载 `.env`，严禁将真实连接串或密钥写入命令行参数、代码、日志或版本库。
+- **配置分层**：`cmd/importer` 与 `cmd/server migrate` 仅通过 `config.LoadBase()` 读取 `DATABASE_URL` 和 `LOG_LEVEL`（默认 `info`）；`cmd/server serve` 通过 `config.LoadServer()` 额外读取 `HTTP_ADDR`（默认 `:8080`）。
+- **离线采集变量**：`.env.example` 下半部分的 `NEXTMOE_API_KEY`、`BANGUMI_ACCESS_TOKEN`、`BANGUMI_USER_AGENT`、`VNDB_API_TOKEN` 仅供 `scripts/` 下的 Node.js 离线采集脚本使用，Go 后端进程不读取。
+
+## 2. 本地 PostgreSQL 连接与迁移
+
+本机默认开发库示例为 Docker 容器 `postgres18` 中的 `moon`（宿主端口 `127.0.0.1:5432`）。
+
+### 执行数据库迁移
+
+迁移由 `store.Migrate`（`stdlib.OpenDBFromPool` + `goose`）统一驱动，SQL 源文件位于 `db/migrations/` 并嵌入二进制：
+
+```sh
+just migrate
+# 等价于：go run ./cmd/server migrate
+```
+
+若在尚未冻结的初始开发期原地修改过 `00001_init.sql` 且本地开发库无须保留旧表数据，可先重置 `public` schema 再重新迁移：
+
+```sh
+docker exec postgres18 psql -U root -d moon -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+just migrate
+```
+
+### 交互式连接数据库
+
+```sh
+# 容器内无密码 Unix socket
+docker exec -it postgres18 psql -U root -d moon
+
+# 宿主机交互输入密码（不在命令行暴露密码）
+psql -h 127.0.0.1 -p 5432 -U root -d moon -W
+```
+
+修改 `db/migrations/` 或 `db/queries/` 后，必须重新生成 `internal/store/` 的 sqlc 代码并纳入同一提交：
+
+```sh
+just sqlc
+```
+
+## 3. 导入样本与启动在线服务
+
+### 离线 JSONL 幂等入库
+
+```sh
+# 默认导入 data/exports/mvp_sample_v2.jsonl
+just import
+
+# 指定其他 JSONL v1.0 文件
+just import path/to/export.jsonl
+```
+
+- 当前 `--sync-media` 默认 `false`（传 `true` 返回未实现错误），首次导入的作品与发布项均为 `draft`。
+- 标准输出打印缩进 JSON 报告（含 `total`、`created`、`updated`、`unchanged`、`skipped_tombstones`、`skipped_rows`、`failed` 与逐行 `details`）：
+  - 重跑相同数据，或仅修改了已被 `locked_fields` 锁定的字段时，保留原 `updated_at` 并计为 `unchanged`（`last_import_hash` 仍记录最新输入哈希）。
+  - `skipped_tombstones` 按被跳过的墓碑实体计数，`skipped_rows` 仅统计因作品级墓碑整行跳过的记录。
+  - 普通单行校验或唯一冲突失败回滚该行事务并继续后续行，最终以非零退出码结束；收到 `SIGINT`/`SIGTERM` 取消或超时则立即中止，被中断行不计入 `failed`。
+- 28 条样本基线连续导入两次后，库内应有 28 条作品、28 条资源发布项、28 条分流（含 8 条多卷）及 628 条外部引用，二次重跑应全部为 `unchanged`。
+
+### 启动 HTTP 服务与健康检查
+
+```sh
+just dev
+# 另开终端验证存活与数据库探活（可达返回 200，失败记录告警日志并返回 503）
+curl --fail http://127.0.0.1:8080/healthz
+```
+
+服务收到 `SIGINT` 或 `SIGTERM` 后最多等待 10 秒完成活跃请求优雅退出。
+
+## 4. 测试体系与静态检查
+
+仓库严格区分两层 Go 测试，日常提交前须通过 `just check` 及对应测试：
+
+```sh
+just check             # gofmt 严格格式检查 + go vet（含 integration 构建标签）
+just test              # 纯单元测试（go test ./... -count=1）
+just test-race         # 带竞态检测的单元测试（涉及并发、连接池、HTTP 中间件时必跑）
+just test-integration  # PostgreSQL 跨层集成测试
+just build             # 编译 bin/server 与 bin/importer
+```
+
+- **纯单元测试（包内 `*_test.go`）**：零外部依赖，不连数据库，不依赖 `.gitignore` 忽略的 `data/` 文件（解析金样使用版本化的 `internal/importer/testdata/golden_v1.jsonl`），新克隆仓库可直接通过。
+- **PostgreSQL 集成测试（`test/integration/`，`//go:build integration`）**：通过环境变量 `DATABASE_URL` 连接任意可用的测试 PostgreSQL 实例（不绑定特定数据库名）。每个测试用例自动创建独立的 `import_test_<pid>_<ns>` 临时 schema，通过连接级 `search_path` 执行与生产一致的 `store.Migrate` 全量 `goose` 迁移，并在用例结束时 `DROP SCHEMA ... CASCADE` 自动清理，不会污染 `public` schema 中的本地联调数据。
+- **Node.js 暂存管道验证**：修改 `scripts/staging/` 下脚本时，运行对应验证脚本（如 `node scripts/staging/test-units-idempotency.mjs`、`node scripts/staging/test-pipeline-e2e.mjs`）。
+
+## 5. 文档站预览与构建
+
+文档站基于 VitePress 构建，修改 `docs/` 下任意文档、相对链接或导航配置后，必须校验静态构建零断链通过：
+
+```sh
+just docs::dev      # 本地热重载预览
+just docs::build    # 静态构建与死链校验
+just docs::preview  # 预览构建产物
+```

@@ -1,0 +1,105 @@
+# 后端架构现状
+
+> 本文档仅记录仓库**当前已落地运行**的 Go 代码拓扑、包依赖护栏、数据库约束意图与离线导入契约。
+> 尚未实现的在线业务接口、鉴权与媒体转存规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
+
+Moonpsalms-go 后端采用单一 Go module 下的模块化单体架构（Go + Gin + sqlc + pgx + PostgreSQL），编译为在线服务 `cmd/server` 与离线入库工具 `cmd/importer` 两个独立二进制入口，配合 Node.js 离线暂存管道（见[离线导入暂存管道](./staging-pipeline.md)）运行。
+
+## 1. 代码地图（已落地包级结构）
+
+包内具体职责与接口调用前提由各包 `doc.go` 及导出类型注释维护，系统级结构按包边界划分如下：
+
+```text
+moonpsalms-go/
+├── cmd/
+│   ├── server/           # 在线入口：serve（HTTP 服务）/ migrate（数据库迁移）
+│   └── importer/         # 离线入口：读取版本化 JSONL v1.0 幂等写入主库
+├── internal/
+│   ├── works/            # 核心业务层（全仓唯一主库写入口：跨表事务、字段锁与发布项派生规则）
+│   ├── importer/         # JSONL v1.0 严格解码、跨语言 canonical SHA-256 校验与流式调度（含 testdata/ 金样）
+│   ├── httpapi/          # Gin HTTP 接入层（路由、结构化请求日志、panic 恢复与 GET /healthz）
+│   ├── store/            # 数据访问层（sqlc 生成代码 + pgxpool 脱敏建连、WithTx 事务封装、goose 迁移执行器）
+│   └── config/           # 环境变量分层加载与 slog JSON 日志初始化
+├── db/
+│   ├── migrations/       # 嵌入二进制的 goose 版本化 SQL 迁移（00001_init.sql）
+│   └── queries/          # 按表拆分的 sqlc 查询源文件
+├── test/integration/     # 隔离临时 schema 的跨层 PostgreSQL 集成测试（//go:build integration）
+└── scripts/              # Node.js OpenList 预处理、暂存库审核与 JSONL 导出脚本
+```
+
+## 2. 包依赖与运行期护栏
+
+```mermaid
+flowchart TD
+    CmdServer["cmd/server"] --> HTTPAPI["internal/httpapi"]
+    CmdServer --> Config["internal/config"]
+    CmdServer --> Store["internal/store"]
+
+    CmdImporter["cmd/importer"] --> Importer["internal/importer"]
+    CmdImporter --> Works["internal/works"]
+    CmdImporter --> Config
+    CmdImporter --> Store
+
+    Importer --> Works
+    Works --> Store
+    Store --> Migrations["db/migrations"]
+```
+
+### 架构不变量
+
+1. **严格单向依赖**：传输与入口层（`httpapi`、`importer`）→ 业务层（`works`）→ 数据层（`store`）。`cmd/server` 不引用 `internal/importer`，离线导入逻辑不打入在线服务运行路径。
+2. **传输层隔离**：`*gin.Context` 严格停留在 `internal/httpapi`；业务层方法首参固定为 `context.Context`，不感知 HTTP 状态码或 CLI 参数。
+3. **写路径与事务收口**：所有主库写入集中在 `internal/works`，`httpapi` 与 `importer` 不直接调用 `store` 执行写操作；跨表写入统一通过 `store.WithTx` 在同一数据库事务内完成。
+4. **显式装配与按需小接口**：配置、日志、连接池与业务服务均在 `cmd/*/main.go` 显式构造注入，无包级可变业务状态、无 `init()` 驱动注册副作用、无 DI 框架；仅在消费方需要解耦边界时定义最小接口。
+5. **错误链与凭据安全边界**：
+   - 连接池初始化（`internal/store`）对畸形 `DATABASE_URL` 解析错误执行完全脱敏；建连与探活失败时剥离持有连接配置的驱动错误外壳并屏蔽密码文本，同时保留底层根因供 `errors.Is` / `errors.As` 判断。
+   - 本地文件读取、JSONL 解码与事务内 SQL 错误均通过 `%w` 保留完整错误链。
+6. **HTTP 超时与恢复契约**：
+   - `cmd/server` 显式配置请求头读取（5s）、请求体读取（15s）、响应写入（30s）与空闲连接（60s）超时，停机时提供 10s 优雅退出与强制关闭兜底。
+   - HTTP 恢复中间件（`internal/httpapi`）对 `http.ErrAbortHandler` 原样重抛交还标准库处理；响应流已开始写出后发生 panic 时仅记录堆栈并中止连接，不拼入残缺 500 JSON。
+
+## 3. 数据库表关系与约束设计意图
+
+完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。`00001_init.sql` 已初始化全部 7 张核心表（其中 `works`、`resource_releases`、`download_mirrors`、`external_source_refs` 已接入导入读写；`media_assets`、`users`、`sessions` 已就绪表结构与约束，供后续业务切片接入）。
+
+```mermaid
+erDiagram
+    works ||--o{ resource_releases : "work_id (CASCADE)"
+    resource_releases ||--o{ download_mirrors : "release_id (CASCADE)"
+    works ||--o{ media_assets : "work_id (CASCADE)"
+    media_assets |o--o| works : "(work_id, id) -> (id, cover_media_id) RESTRICT"
+    works ||--o{ external_source_refs : "entity_type='work' (业务层维护)"
+    users ||--o{ sessions : "user_id (CASCADE)"
+```
+
+仅看单表列名不易直接看出的 5 项核心数据库约束意图：
+
+| 约束位置 | 设计意图 |
+| :--- | :--- |
+| **三层导入幂等键均包含软删行** | `works (work_key)`、`resource_releases (release_key) WHERE release_key IS NOT NULL`、`download_mirrors (provider, source_key) WHERE source_key IS NOT NULL` 均**不附加** `deleted_at IS NULL`。重跑导入命中软删墓碑时直接识别并跳过，防止重新插入复活已删数据。 |
+| **`download_mirrors` 单链与文件清单互斥** | `CHECK` 约束强制手工外链（`url IS NOT NULL` 且 `files = '[]'`）与导入文件组（`url IS NULL` 且 `jsonb_array_length(files) > 0`）严格二选一，避免同一分流出现两套冲突下载地址；人工换链与导入刷新共用 `'endpoints'` 字段锁。 |
+| **封面复合外键与归属闭环** | `media_assets` 声明 `UNIQUE (work_id, id)`，`works` 声明 `FOREIGN KEY (id, cover_media_id) REFERENCES media_assets (work_id, id) ON DELETE RESTRICT`。在数据库层保证作品封面只能绑定归属自身的媒体，且禁止硬删仍被引用为封面的媒体行；草稿硬删时先置空 `cover_media_id` 再删除 `works` 即可级联清理所属媒体行。 |
+| **媒体来源墓碑去重** | `media_assets_work_source_url_uq` 在 `(work_id, source_url) WHERE source_url IS NOT NULL` 上唯一且覆盖软删行：后台软删某张导入图片后保留墓碑，阻止后续重跑导入把同一外站图片重新抓回。 |
+| **外部引用行级唯一 vs 作品全局唯一** | `external_source_refs` 允许单部作品挂载同一数据源的多条 `release` 级引用（如多个 VNDB `rID`）；同时通过部分唯一索引 `(source, external_id) WHERE entity_type = 'work' AND external_entity_kind = 'work'` 阻止两部不同作品绑定同一外部作品身份。 |
+
+## 4. JSONL v1.0 幂等入库与字段锁（`locked_fields`）数据流
+
+`cmd/importer` 消费暂存库导出的不可变 JSONL（`schema_version = "1.0"`），经 `internal/importer` 逐行流式校验后交由 `internal/works` 按事务写入主库：
+
+1. **线格式校验与跨语言哈希复算**（`internal/importer`）：
+   - 顶层记录拒绝未知字段（单行上限 16 MiB），强制校验必填数组、连续正整数分卷号 `part_no`，以及不含敏感查询参数的 `http`/`https` 链接。
+   - 剔除 `content_hash` 后，严格按 ECMAScript `JSON.stringify` 数字格式、`-0` 归零、UTF-16 键序及原始 `<>&` / `U+2028` / `U+2029` 规则重算 canonical SHA-256，与版本化金样 `internal/importer/testdata/golden_v1.jsonl` 对齐。
+   - 进入业务层前剥离审核依据（`review_basis`）、媒体候选（`media_candidates`）与 OpenList 本地目录字段，仅向 `internal/works` 传递领域聚合数据。
+2. **逐行独立事务与取消语义**（`internal/importer`）：
+   - 单行解析失败或业务唯一冲突仅回滚该行事务，记入输出 JSON 报告的失败明细并继续处理后续行，CLI 最终以非零状态码退出。
+   - 收到 `context.Context` 取消或超时信号（如 `SIGINT` / `SIGTERM`）时立即中止后续处理并向上返回取消错误，被中断的行不计入业务失败计数。
+3. **行锁顺序、字段锁求值与变更统计**（`internal/works`）：
+   - **作品行锁与软删墓碑（`deleted_at`）拦截**：单行事务内先按 `work_key` 对目标 `works` 行加 `FOR UPDATE` 锁（不存在则并发安全插入）。若目标作品存在软删墓碑（`deleted_at IS NOT NULL`），整行标记 `skipped_tombstone` 并立即返回，不恢复已删作品。
+   - **跨作品外部身份冲突检查**：校验输入 `external_refs` 中作品级引用（`entity_kind = "work"`）未被其他作品占用，并以数据库部分唯一索引兜底并发冲突。
+   - **作品字段锁与更新时间分离判定**：对照作品 `locked_fields` 计算生效列值（其中 `official_links` 未锁定时保留全部人工条目 `origin = "manual"` 并追加导入条目；已锁定时原样保留整列）。数据库层按语义差异（含 PostgreSQL 原生 JSONB 相等语义）判定实际变化：仅当业务列或字段来源（`field_provenance`）发生实际变化时才刷新 `updated_at` 并记为 `updated`；若变化全部被 `locked_fields` 拦截、仅输入 `content_hash` 改变，则单独推进 `last_import_hash` 而不刷新 `updated_at`，导入结果保持 `unchanged`。
+   - **发布项依赖拓扑求值**：对每条发布项按 `release_key` 加 `FOR UPDATE` 锁，校验归属当前作品且未软删后，严格按依赖顺序合并 `resource_releases.locked_fields` 与派生规则：
+     1. 确定生效 `languages`（已锁定则取库内值）；
+     2. 基于生效语言将输入 `localization_type = "multi"` 归并为 `official_zh` 或 `raw`，并将输入渠道/平台中的 `steam` / `dl` / `dvd_bd` 归一化为 `platform = "pc"`（原值并入候选 `edition_tags`）、`emulator` 归一化为 `other`；
+     3. 应用 `resource_role`、`localization_type`、`platform`、`edition_tags`、`game_version`、`localization_groups` 源列锁；
+     4. 基于**已应用锁的生效源列**、作品生效 `content_rating` 及输入修正标签，推导 `display_group`、`censorship` 与展示 `title`，最后再对这三个派生列自身应用字段锁。
+   - **下载分流同步**：按 `(provider, source_key)` 加锁定位分流，校验归属与软删墓碑；仅当 `'endpoints'` 未被锁定时更新文件清单（`files`）并保持 `url = NULL`，不改动可用状态（`availability_state`）、排序、提取码/解压密码与备注。

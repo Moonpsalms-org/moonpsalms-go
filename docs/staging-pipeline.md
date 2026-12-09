@@ -1,6 +1,6 @@
-# 离线导入暂存库设计
+# 离线导入暂存管道
 
-本文档定义 Moonpsalms-go 离线元数据导入的本地暂存库表结构、归属边界、执行护栏与向 Go `cmd/importer` 交接的 JSONL 契约。
+本文档记录 Moonpsalms-go 离线元数据导入管道（`scripts/staging/`）的本地暂存库表结构、归属边界、执行护栏，以及向 Go `cmd/importer`（见[后端架构现状](./architecture.md)）交接的 JSONL v1.0 契约。
 
 暂存库独立于线上业务主库，仅在本地运行，用于承接 OpenList 预处理快照、三方 API 原始响应缓存、规则/LLM/人工审核决策以及稳定作品身份登记；最终作品、资源发布项与 OpenList 分流数据通过版本化 JSONL 交由 Go `cmd/importer` 幂等写入业务主库。
 

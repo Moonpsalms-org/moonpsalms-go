@@ -2,7 +2,7 @@
 
 本文档保留项目前期的背景脉络、参考站点观察以及尚未沉淀进正式规范的命名与设计思考。所有已经形成共识的产品范围、领域模型、资源规则、媒体托管、外部导入和技术栈结论，均已在对应正式文档中维护，本文不再重复，也不作为现行规则依据。
 
-已定稿内容请直接查阅：[产品需求文档](../product/PRD.md)、[MVP 范围](../product/MVP_SCOPE.md)、[领域模型设计](../design/DOMAIN_MODEL.md)、[资源模型设计](../design/RESOURCE_MODEL.md)、[虚拟资源文件系统设计](../design/VIRTUAL_RESOURCE_FILESYSTEM.md)、[后台发布工作流设计](../design/PUBLISHING_WORKFLOW.md)、[媒体资源设计](../design/MEDIA_ASSET.md)、[外部元数据导入设计](../design/METADATA_IMPORT.md)、[技术栈 RFC](../decisions/TECH_STACK_RFC.md)与[架构决策记录目录](../adr/index.md)。
+已定稿内容请直接查阅：[产品需求文档](../prd.md)、[MVP 范围](../../roadmap/mvp-scope.md)、[领域模型设计](../design/DOMAIN_MODEL.md)、[资源模型设计](../design/RESOURCE_MODEL.md)、[虚拟资源文件系统设计](../design/VIRTUAL_RESOURCE_FILESYSTEM.md)、[后台发布工作流设计](../design/PUBLISHING_WORKFLOW.md)、[媒体资源设计](../design/MEDIA_ASSET.md)、[外部元数据导入设计](../design/METADATA_IMPORT.md)、[技术栈 RFC](../tech-stack-rfc.md)与[架构决策记录目录](../../adr/index.md)。
 
 ## 参考站点观察与协议边界
 

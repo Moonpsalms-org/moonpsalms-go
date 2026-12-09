@@ -6,13 +6,13 @@
 
 ## 架构边界与数据契约
 
-本项目为模块化单体（Go + Gin + sqlc + pgx + PostgreSQL，配合 Node.js 离线暂存管道与 VitePress 文档站），不作为外部 Go 库对外提供 API 稳定性承诺，核心护栏位于内部依赖与持久化契约（详见 `docs/adr/010-backend-layered-architecture-and-import-contract.md` 与 `docs/drafts/BACKEND_ARCHITECTURE.md`）：
+本项目为模块化单体（Go + Gin + sqlc + pgx + PostgreSQL，配合 Node.js 离线暂存管道与 VitePress 文档站），不作为外部 Go 库对外提供 API 稳定性承诺，核心护栏位于内部依赖与持久化契约（现状见 `docs/architecture.md`，待建规格见 `docs/roadmap/upcoming-slices.md` 与 `docs/adr/010-backend-layered-architecture-and-import-contract.md`）：
 
 - **单向依赖**：传输/入口层（`httpapi`、`importer`）→ 业务层（`works`、`media`、`auth`、`metadata`）→ `store` / `objstore`。`cmd/server` 不引用 `internal/importer`；`*gin.Context` 不越过 `httpapi`。
 - **写路径收口**：所有主库写操作经过业务层；`httpapi` 与 `importer` 不直接调用 `store` 执行写入。跨表事务统一经 `store.WithTx` 控制。
 - **显式组装与按需抽象**：依赖在 `cmd/*/main.go` 显式注入，不使用全局变量、`init()` 副作用或 DI 框架；不为单一实现预先抽象接口，仅在需要解耦测试或边界时按调用方定义小接口（如 `httpapi.Pinger`）。
 - **sqlc 生成代码**：不手工编辑 `internal/store/` 中由 sqlc 生成的文件（手写代码如 `pool.go`、`tx.go`、`migrate.go` 等非生成文件）。修改 `db/migrations/` 或 `db/queries/` 后必须运行 `just sqlc` 重新生成并纳入同一提交。
-- **核心业务不变量**：修改导入契约（JSONL `schema_version`、`content_hash` 跨语言哈希）、`locked_fields` 人工编辑保护、软删墓碑语义或已公开作品守卫时，同步核验 `docs/drafts/BACKEND_ARCHITECTURE.md` 与跨层集成测试。
+- **核心业务不变量**：修改导入契约（JSONL `schema_version`、`content_hash` 跨语言哈希）、`locked_fields` 人工编辑保护、软删墓碑语义或已公开作品守卫时，同步核验 `docs/architecture.md`（或 `docs/roadmap/upcoming-slices.md`）与跨层集成测试。
 
 ## 提交规范
 
@@ -20,7 +20,7 @@
   - 常用 `type`：`feat`、`fix`、`refactor`、`perf`、`test`、`docs`、`chore`。
   - 常用 `scope`：`works`、`importer`、`httpapi`、`store`、`db`、`media`、`auth`、`metadata`、`staging`、`scripts`、`docs`、`web`、`deploy`。
 - 每次提交保持小而聚焦，独立可编译并通过对应测试（先提交复现缺陷的测试、下一提交修复缺陷的情况除外）。
-- 涉及 `db/migrations/` 或 `db/queries/` 的提交，须同步包含 `just sqlc` 生成的 `internal/store/` 变更。
+- 涉及 `db/migrations/` 或 `db/queries/` 的提交，须同步包含 `just sqlc` 生成的 `internal/store/` 变更；伴随行为、契约或切片落地的文档更新与对应代码、测试纳入同一原子提交，纯文档修订使用独立的 `docs` 提交。
 - 必要的前置重构与功能变更拆分为独立提交；大改动按端到端垂直切片分步落地。
 - 不将无关的本地工作区改动或被忽略的本地数据（如 `.env`、`data/`、`TODOs.md*`）混入提交。
 
@@ -51,7 +51,7 @@
 
 ## 范围纪律
 
-- 严守 `docs/product/MVP_SCOPE.md` 边界，不顺手实现 Icebox/Post-MVP 能力（如 Redis、异步任务队列、独立搜索引擎、用户投稿等）。
+- 严守 `docs/roadmap/mvp-scope.md` 边界，不顺手实现 Icebox/Post-MVP 能力（如 Redis、异步任务队列、独立搜索引擎、用户投稿等）。
 - 非当前任务明确要求的重构、依赖升级或文档改写另行处理，不搭车混入。
 
 ## 性能变更
@@ -64,14 +64,17 @@
 - Go 进程直接读取操作系统环境变量，代码内不自动加载 `.env`；本地开发在仓库根目录配置 `.env`（已被 `.gitignore` 忽略），由 `just`（`set dotenv-load`）或 IDE 运行配置注入 `DATABASE_URL` 等环境变量。
 - 不主动读取或打印 `.env`，不得将真实连接串或凭据写入命令行参数、代码、日志或文档；新增环境变量须同步更新 `.env.example`（仅填占位值）。
 
-## 文档同步
+## 文档治理与同步
 
-- 行为、范围、数据模型或工程契约变更时，仅更新对应的权威文档并同步受影响引用：
-  - 产品目标：`docs/product/PRD.md`
-  - MVP 边界：`docs/product/MVP_SCOPE.md`
-  - 后端分层与契约：`docs/drafts/BACKEND_ARCHITECTURE.md`
-  - 离线暂存库规范：`docs/drafts/STAGING_DATABASE.md`
-  - 领域蓝图：`docs/design/`（仅在规则确需变更时同步）
-  - 关键架构决策：`docs/adr/`
-  - 本地开发与常用命令：`README.md`、`db/README.md`
-- 修改 `docs/` 下的文档或导航配置后，运行 `just docs::build` 校验 VitePress 静态构建与链接正确。
+- **生命周期分区与单一事实源（SSOT）**：行为、范围、数据模型或工程契约变更时，按分区维护唯一事实源；常规需求检索与开发默认排除 `docs/archive/` 冻结归档区，不读取也不修改其中内容：
+  - 数据库精确表结构：`db/migrations/*.sql`（Markdown 文档仅解释跨表约束与非直观设计意图，不抄写全量列定义）
+  - 包内职责与接口调用契约：`internal/<pkg>/doc.go` 及导出类型注释
+  - 已落地跨包架构与全局不变量：`docs/architecture.md`
+  - 本地开发、迁移与测试指南：`docs/development.md`（根目录 `README.md` 仅保留顶层概览与快捷入口）
+  - 离线暂存库与 JSONL 线格式契约：`docs/staging-pipeline.md`
+  - MVP 边界与待建后端切片规格：`docs/roadmap/mvp-scope.md`、`docs/roadmap/upcoming-slices.md`
+  - 关键架构决策：`docs/adr/`（仅记录单点技术取舍与代价，不写成巨型实现规格书；已接受的 ADR 保持冻结，推翻决策时新增 ADR 声明取代关系，不回改历史记录）
+- **迁入即剪除（Promote & Prune）**：待建切片编码合并时，将其长期边界与业务不变量提炼并入 `docs/architecture.md`，并在同一提交中从 `docs/roadmap/upcoming-slices.md` 删除已落地章节；全部待建切片落地后删除 `upcoming-slices.md`。
+- **颗粒度与术语绑定**：`docs/` 聚焦业务规则、跨包边界、事务锁序（如写操作先 `FOR UPDATE` 锁 `works` 行）、状态枚举、求值依赖拓扑与外部协议示例；目录结构停在包级，不罗列普通 `.go` 实现文件清单与私有辅助函数。领域概念统一采用「中文名称 + 首次绑定持久化/协议原名」（如“字段锁（`locked_fields`）”），不使用多套同义词。
+- **链接与源码定位格式（适配 VitePress）**：`docs/` 内跨文档互链统一使用相对 Markdown 链接；指向仓库源码、SQL 或脚本时统一使用仓库根相对路径的行内代码（如 `` `internal/works` ``、`` `db/migrations/00001_init.sql` ``），禁止编写跨出 `docs/` 的 Markdown 相对链接或绑定易失效的源码行号。
+- **构建校验**：修改 `docs/` 下的文档或导航配置后，运行 `just docs::build` 校验 VitePress 静态构建与站内链接零死链通过。

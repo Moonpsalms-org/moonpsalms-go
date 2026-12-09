@@ -24,5 +24,5 @@
 
 ## 参考
 
-- [后台发布工作流设计](../design/PUBLISHING_WORKFLOW.md)
-- [资源模型设计](../design/RESOURCE_MODEL.md)
+- [后台发布工作流设计](../archive/design/PUBLISHING_WORKFLOW.md)
+- [资源模型设计](../archive/design/RESOURCE_MODEL.md)

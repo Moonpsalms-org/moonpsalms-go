@@ -23,6 +23,6 @@
 
 ## 参考
 
-- [领域模型设计](../design/DOMAIN_MODEL.md)
-- [资源模型设计](../design/RESOURCE_MODEL.md)
-- [虚拟资源文件系统设计](../design/VIRTUAL_RESOURCE_FILESYSTEM.md)
+- [领域模型设计](../archive/design/DOMAIN_MODEL.md)
+- [资源模型设计](../archive/design/RESOURCE_MODEL.md)
+- [虚拟资源文件系统设计](../archive/design/VIRTUAL_RESOURCE_FILESYSTEM.md)
