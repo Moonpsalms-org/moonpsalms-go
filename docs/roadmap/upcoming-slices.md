@@ -30,7 +30,6 @@ flowchart LR
 | 待建包 / 文件 | 目标职责 | 边界禁令 |
 | :--- | :--- | :--- |
 | `internal/works` | 后台三态 `PATCH` 编辑与字段加锁/解锁；草稿硬删与曾公开作品软删；发布校验与最后可用分流守卫 | 不引用 `gin`、`net/http` 或 CLI 参数 |
-| `internal/auth` + `db/queries/auth.sql` + `server create-admin` | 单站长账号初始化、Argon2id 密码哈希、PostgreSQL 会话创建/校验/销毁 | Cookie 读写留在 `httpapi` |
 | `internal/media` + `internal/objstore` + `db/queries/media.sql` | S3/B2 兼容客户端；后台图片上传；供 `importer` 按 `source_url` 幂等转存候选图 | 不处理游戏下载分流文件；不引入独立媒体 GC 状态机 |
 | `internal/metadata` | 后台按指定 VNDB / Bangumi / NextMoe ID 拉取单条详情辅助填充空白字段 | 不写数据库；不重复实现离线批量搜索与 API 缓存 |
 
@@ -70,11 +69,10 @@ flowchart LR
 
 ### 3.1 待建端点清单
 
-已落地的健康检查与公开作品列表、详情查询见[后端架构现状](../architecture.md)。
+已落地的健康检查、公开作品查询与管理员会话见[后端架构现状](../architecture.md)。
 
 | 路径 | 用途 | 鉴权 |
 | :--- | :--- | :--- |
-| `POST /api/admin/session`、`DELETE /api/admin/session` | 站长登录（签发 `HttpOnly`/`SameSite=Lax` Cookie）、登出 | 公开 / 会话 |
 | `GET/POST /api/admin/works`、`GET/PATCH/DELETE /api/admin/works/:id` | 后台作品列表、创建草稿、三态 `PATCH` 更新、删除 | 管理员会话 |
 | `POST /api/admin/works/:id/publish`、`POST /api/admin/works/:id/takedown` | 发布校验并公开、下架 | 管理员会话 |
 | `POST /api/admin/works/:id/metadata-fill` | 按外部 ID 拉取单条元数据建议或填充空白字段 | 管理员会话 |
@@ -82,7 +80,6 @@ flowchart LR
 | `POST /api/admin/releases/:id/mirrors`、`PATCH/DELETE /api/admin/mirrors/:id`、`PUT /api/admin/releases/:id/mirrors/order` | 下载分流 CRUD、可用状态切换与排序 | 管理员会话 |
 | `POST /api/admin/works/:id/media`、`PATCH/DELETE /api/admin/media/:id` | 媒体上传至对象存储、绑定封面、调整 `safety_level` 与排序 | 管理员会话 |
 
-- **实时会话校验**：`/api/admin/*` 中间件每次联查 `sessions` 与 `users`，同时校验 `sessions.expires_at > NOW()`、`users.is_active = TRUE` 且 `users.role = 'admin'`。
 
 ### 3.2 集中错误映射（`httpapi/errors.go`）
 
@@ -93,8 +90,6 @@ flowchart LR
 | `media.ErrNotFound` | `404` | 统一错误码 `not_found` |
 | `works.ErrLastActiveMirror` | `409` | 错误码 `last_active_mirror` |
 | `works.ErrPublishRequirementsNotMet` | `422` | 返回 `missing[]` 缺失项清单 |
-| `auth.ErrUnauthenticated` | `401` | 清除失效 Cookie |
-| `auth.ErrForbidden` | `403` | 已登录但角色非 `admin` |
 
 ## 4. 媒体转存（`--sync-media`）与自动发布（`--auto-publish`）规格
 

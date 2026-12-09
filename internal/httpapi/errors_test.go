@@ -12,8 +12,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
@@ -21,22 +23,31 @@ import (
 func TestWriteError(t *testing.T) {
 	internalErr := errors.New("private database details")
 	for _, tt := range []struct {
-		name   string
-		err    error
-		status int
-		code   string
-		fields map[string]string
-		logged bool
+		name       string
+		err        error
+		status     int
+		code       string
+		fields     map[string]string
+		retryAfter string
+		clearC     bool
+		logged     bool
 	}{
-		{"not found", works.ErrNotFound, http.StatusNotFound, "not_found", nil, false},
-		{"wrapped not found", fmt.Errorf("read work: %w", works.ErrNotFound), http.StatusNotFound, "not_found", nil, false},
-		{"conflict", works.ErrConflict, http.StatusConflict, "conflict", nil, false},
-		{"wrapped conflict", fmt.Errorf("write work: %w", works.ErrConflict), http.StatusConflict, "conflict", nil, false},
-		{"invalid parameter", &httpapi.InvalidRequestError{Fields: map[string]string{"page": "must be positive"}}, http.StatusBadRequest, "invalid_request", map[string]string{"page": "must be positive"}, false},
-		{"invalid request without fields", &httpapi.InvalidRequestError{}, http.StatusBadRequest, "invalid_request", nil, false},
-		{"invalid request empty fields", &httpapi.InvalidRequestError{Fields: map[string]string{}}, http.StatusBadRequest, "invalid_request", nil, false},
-		{"wrapped invalid request", fmt.Errorf("request: %w", &httpapi.InvalidRequestError{Err: errors.New("private decode details")}), http.StatusBadRequest, "invalid_request", nil, false},
-		{"unclassified", internalErr, http.StatusInternalServerError, "internal_error", nil, true},
+		{"unauthenticated", auth.ErrUnauthenticated, http.StatusUnauthorized, "unauthenticated", nil, "", true, false},
+		{"wrapped unauthenticated", fmt.Errorf("session: %w", auth.ErrUnauthenticated), http.StatusUnauthorized, "unauthenticated", nil, "", true, false},
+		{"forbidden", auth.ErrForbidden, http.StatusForbidden, "forbidden", nil, "", false, false},
+		{"wrapped forbidden", fmt.Errorf("role: %w", auth.ErrForbidden), http.StatusForbidden, "forbidden", nil, "", false, false},
+		{"rate limited subsecond", &httpapi.RateLimitError{RetryAfter: 100 * time.Millisecond}, http.StatusTooManyRequests, "rate_limited", nil, "1", false, false},
+		{"rate limited zero", &httpapi.RateLimitError{RetryAfter: 0}, http.StatusTooManyRequests, "rate_limited", nil, "1", false, false},
+		{"rate limited ceiling", &httpapi.RateLimitError{RetryAfter: 2500 * time.Millisecond}, http.StatusTooManyRequests, "rate_limited", nil, "3", false, false},
+		{"not found", works.ErrNotFound, http.StatusNotFound, "not_found", nil, "", false, false},
+		{"wrapped not found", fmt.Errorf("read work: %w", works.ErrNotFound), http.StatusNotFound, "not_found", nil, "", false, false},
+		{"conflict", works.ErrConflict, http.StatusConflict, "conflict", nil, "", false, false},
+		{"wrapped conflict", fmt.Errorf("write work: %w", works.ErrConflict), http.StatusConflict, "conflict", nil, "", false, false},
+		{"invalid parameter", &httpapi.InvalidRequestError{Fields: map[string]string{"page": "must be positive"}}, http.StatusBadRequest, "invalid_request", map[string]string{"page": "must be positive"}, "", false, false},
+		{"invalid request without fields", &httpapi.InvalidRequestError{}, http.StatusBadRequest, "invalid_request", nil, "", false, false},
+		{"invalid request empty fields", &httpapi.InvalidRequestError{Fields: map[string]string{}}, http.StatusBadRequest, "invalid_request", nil, "", false, false},
+		{"wrapped invalid request", fmt.Errorf("request: %w", &httpapi.InvalidRequestError{Err: errors.New("private decode details")}), http.StatusBadRequest, "invalid_request", nil, "", false, false},
+		{"unclassified", internalErr, http.StatusInternalServerError, "internal_error", nil, "", false, true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -55,6 +66,14 @@ func TestWriteError(t *testing.T) {
 			}
 			if response.Code != tt.status || body.Code != tt.code || body.RequestId != "error-test" || body.Message == "" || ranAfterError {
 				t.Fatalf("error response: got status=%d body=%+v next=%t, want status=%d code=%q request_id=error-test and aborted", response.Code, body, ranAfterError, tt.status, tt.code)
+			}
+			if got := response.Header().Get("Retry-After"); got != tt.retryAfter {
+				t.Fatalf("Retry-After: got %q, want %q", got, tt.retryAfter)
+			}
+			if tt.clearC {
+				checkSessionCookie(t, response, true, true)
+			} else if len(response.Result().Cookies()) != 0 {
+				t.Fatalf("cookies: got %v, want none", response.Result().Cookies())
 			}
 			if len(tt.fields) == 0 {
 				if body.Fields != nil || bytes.Contains(response.Body.Bytes(), []byte(`"fields"`)) {

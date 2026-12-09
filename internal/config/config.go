@@ -16,8 +16,11 @@ type Base struct {
 
 type Server struct {
 	Base
-	HTTPAddr           string
-	PublicMediaBaseURL string
+	HTTPAddr            string
+	PublicMediaBaseURL  string
+	AdminAllowedOrigins []string
+	SessionCookieSecure bool
+	TrustedProxies      []string
 }
 
 func LoadBase() (Base, error) {
@@ -58,7 +61,14 @@ func LoadServer() (Server, error) {
 	if mediaBase == "" {
 		mediaBase = "/"
 	}
-	return Server{Base: base, HTTPAddr: addr, PublicMediaBaseURL: mediaBase}, nil
+	origins, secure, proxies, err := loadAdminConfig()
+	if err != nil {
+		return Server{}, err
+	}
+	return Server{
+		Base: base, HTTPAddr: addr, PublicMediaBaseURL: mediaBase,
+		AdminAllowedOrigins: origins, SessionCookieSecure: secure, TrustedProxies: proxies,
+	}, nil
 }
 
 func NewLogger(w io.Writer, level string) (*slog.Logger, error) {

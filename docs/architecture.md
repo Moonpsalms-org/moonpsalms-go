@@ -12,10 +12,11 @@ Moonpsalms-go 后端采用单一 Go module 下的模块化单体架构（Go + Gi
 ```text
 moonpsalms-go/
 ├── cmd/
-│   ├── server/           # 在线入口：serve（HTTP 服务）/ migrate（数据库迁移）
+│   ├── server/           # 服务入口：serve（HTTP）/ migrate（迁移）/ create-admin（管理员初始化与重置）
 │   └── importer/         # 离线入口：读取版本化 JSONL v1.0 幂等写入主库
 ├── internal/
-│   ├── works/            # 核心业务层（公开只读查询与全仓唯一主库写入口：跨表事务、字段锁与派生规则）
+│   ├── works/            # 作品业务层（公开只读查询与作品/资源写入口：跨表事务、字段锁与派生规则）
+│   ├── auth/             # 单站长密码哈希、账号初始化/重置与 PostgreSQL 会话校验、创建、撤销
 │   ├── importer/         # JSONL v1.0 严格解码、跨语言 canonical SHA-256 校验与流式调度（含 testdata/ 金样）
 │   ├── httpapi/          # Gin HTTP 接入层（公开作品查询、OpenAPI DTO、请求 ID、日志、严格 JSON 解码与错误映射）
 │   ├── store/            # 数据访问层（sqlc 生成代码 + pgxpool 脱敏建连、WithTx 事务封装、goose 迁移执行器）
@@ -36,6 +37,7 @@ flowchart TD
     CmdServer --> Config["internal/config"]
     CmdServer --> Store["internal/store"]
     CmdServer --> Works["internal/works"]
+    CmdServer --> Auth["internal/auth"]
 
     CmdImporter["cmd/importer"] --> Importer["internal/importer"]
     CmdImporter --> Works
@@ -44,6 +46,8 @@ flowchart TD
 
     Importer --> Works
     HTTPAPI --> Works
+    HTTPAPI --> Auth
+    Auth --> Store
     Works --> Store
     Store --> Migrations["db/migrations"]
 ```
@@ -52,7 +56,7 @@ flowchart TD
 
 1. **严格单向依赖**：传输与入口层（`httpapi`、`importer`）→ 业务层（`works`）→ 数据层（`store`）。`cmd/server` 不引用 `internal/importer`，离线导入逻辑不打入在线服务运行路径。
 2. **传输层隔离**：`*gin.Context` 严格停留在 `internal/httpapi`；业务层方法首参固定为 `context.Context`，不感知 HTTP 状态码或 CLI 参数。
-3. **写路径与事务收口**：所有主库写入集中在 `internal/works`，`httpapi` 与 `importer` 不直接调用 `store` 执行写操作；跨表写入统一通过 `store.WithTx` 在同一数据库事务内完成。
+3. **写路径与事务收口**：作品及资源写入集中在 `internal/works`，账号与会话写入集中在 `internal/auth`；`httpapi` 与 `importer` 不直接调用 `store` 执行写操作，跨表写入统一通过 `store.WithTx` 在同一数据库事务内完成。
 4. **显式装配与按需小接口**：配置、日志、连接池与业务服务均在 `cmd/*/main.go` 显式构造注入，无包级可变业务状态、无 `init()` 驱动注册副作用、无 DI 框架；仅在消费方需要解耦边界时定义最小接口。
 5. **错误链与凭据安全边界**：
    - 连接池初始化（`internal/store`）对畸形 `DATABASE_URL` 解析错误执行完全脱敏；建连与探活失败时剥离持有连接配置的驱动错误外壳并屏蔽密码文本，同时保留底层根因供 `errors.Is` / `errors.As` 判断。
@@ -61,7 +65,7 @@ flowchart TD
    - `cmd/server` 显式配置请求头读取（5s）、请求体读取（15s）、响应写入（30s）与空闲连接（60s）超时，停机时提供 10s 优雅退出与强制关闭兜底。
    - HTTP 恢复中间件（`internal/httpapi`）对 `http.ErrAbortHandler` 原样重抛交还标准库处理；响应流已开始写出后发生 panic 时仅记录堆栈并中止连接，不拼入残缺 500 JSON。
 
-生产包依赖门禁随 `just test` 运行：单次 `go list` 只检查生产代码的直接与传递依赖，不将测试导入纳入限制。除上述在线入口隔离外，业务层与存储层（包括后续新增的 `auth`、`media`、`metadata`、`objstore`）禁止传递依赖 Gin 或 `httpapi`；`works`、`store` 禁止直接导入 `net/http`，`httpapi`、`importer` 禁止直接导入 `store`。
+生产包依赖门禁随 `just test` 运行：单次 `go list` 只检查生产代码的直接与传递依赖，不将测试导入纳入限制。除上述在线入口隔离外，业务层与存储层（含 `works`、`auth` 及后续的 `media`、`metadata`、`objstore`）禁止传递依赖 Gin 或 `httpapi`；`works`、`store` 禁止直接导入 `net/http`，`httpapi`、`importer` 禁止直接导入 `store`。
 
 ### HTTP 契约与错误边界
 
@@ -70,6 +74,17 @@ flowchart TD
 - `/healthz` 保持 `200 {"status":"ok"}` 与 `503 {"status":"unavailable"}`；其他错误使用统一模型，必填 `code`、`message`、`request_id`，可选字段级错误 `fields` 与发布缺失项 `missing`。未知路由返回 `404 not_found`，响应开始前的 panic 返回 `500 internal_error`。
 - `httpapi.WriteError` 将包装后的 `works.ErrNotFound` 映射为 `404 not_found`，将 `works.ErrConflict` 映射为 `409 conflict`，将参数校验与 JSON 解码错误映射为 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
 - 严格 JSON 解码由处理器显式指定正数请求体上限，拒绝未知结构体字段与首个 JSON 值后的额外内容；尾随空白也计入总字节数限制，解码错误交由集中错误映射返回 400。
+
+### 管理员鉴权、会话与同源写保护
+
+`cmd/server` 构造一个共享的 `auth.Service`，经 `httpapi.SessionService` 注入 HTTP 接入层；`auth` 不引用 Gin 或 HTTP，Cookie 读写仅在 `httpapi`。账号和会话沿用现有数据库表，Argon2id 使用既有的 `golang.org/x/crypto/argon2`，不引入额外运行服务。
+
+- **密码与资源边界**：Argon2id 参数为 `m=65536 KiB, t=3, p=1`，使用 16 字节安全随机盐与 32 字节派生键，存储自描述 PHC 字符串并以常量时间比较派生键。每个共享服务最多同时执行 4 次计算，排队响应上下文取消；已开始的计算完成后才释放名额。未知用户名使用预生成虚拟哈希执行相同计算，避免跳过哈希造成明显的用户名枚举时差；当前校验器仅接受服务生成的固定版本和参数，避免异常存量参数申请无界资源。
+- **初始化与密码重置**：`server create-admin --username NAME` 从 `ADMIN_PASSWORD` 或互斥的 `--password-stdin` 单行输入获取密码，拒绝密码参数及额外位置参数，日志不输出密码或令牌。用户名去除首尾空白后为 1～64 字符且不含空白或控制字符，密码为 12～128 字节；在同一事务中创建/更新管理员、启用账号并撤销该用户全部会话。登录在事务外校验密码，再锁用户行复核哈希、角色与启用状态后创建会话，与重置操作串行化，阻止并发旧密码登录留下新会话。
+- **会话持久化与实时校验**：原始令牌含 32 字节安全随机数，使用无填充 base64url 编码，数据库仅存 32 字节 SHA-256 摘要，默认 7 天到期。每次鉴权联查 `sessions` 与 `users`，要求未过期、账号启用且角色为 `admin`；`last_seen_at` 超过 1 分钟时才条件更新，登录顺带清理该用户已过期会话，登出按摘要删除会话。
+- **Cookie 与路由**：`POST /api/admin/session` 创建会话，`DELETE /api/admin/session` 撤销会话。登录严格解码上限 4096 字节的请求体，成功返回管理员基本身份和 `expires_at`，原始令牌仅写入 `moon_admin_session` Cookie；Cookie 为 `HttpOnly`、`SameSite=Lax`、`Path=/`，`Secure` 默认开启，`Max-Age` 对齐会话到期时间。登出需有效管理员会话，撤销后清 Cookie 并返回 204；无效、过期、已撤销或禁用账号返回 `auth.ErrUnauthenticated`，统一映射为 `401 unauthenticated` 并清 Cookie；已认证的非管理员返回 `auth.ErrForbidden`，映射为 `403 forbidden`。
+- **同源与代理边界**：`RequireAdminOrigin` 对 `/api/admin/*` 的 `POST/PATCH/PUT/DELETE`（含登录、登出及未知路径）要求唯一的 `Origin` 请求头精确匹配 `ADMIN_ALLOWED_ORIGINS`，缺失或不匹配返回 403，不根据 `Host` 或转发头推断允许源。后续受保护路由复用 `RequireAdmin`，将实时身份写入标准请求上下文。
+- **登录限速**：仅限制登录 POST，按 Gin `ClientIP()` 对每个 IP 采用每分钟 10 次的滑动窗口，触发时返回 `429 rate_limited` 和秒数形式的 `Retry-After`。进程内最多保留 4096 个 IP，容量满时优先淘汰过期项，再淘汰最旧项；没有后台清理 goroutine。Gin 默认不信任任何代理头，只有显式配置的 `TRUSTED_PROXIES` IP/CIDR 能提供转发客户端 IP；多实例部署会各自计数，进程重启会重置窗口。
 
 ### 公开作品查询与可见性
 
@@ -83,7 +98,7 @@ flowchart TD
 
 ## 3. 数据库表关系与约束设计意图
 
-完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。`00001_init.sql` 已初始化全部 7 张核心表（其中 `works`、`resource_releases`、`download_mirrors`、`external_source_refs` 已接入导入读写，作品、资源、分流与 `media_assets` 已接入公开只读查询；媒体写入、`users`、`sessions` 业务能力由后续切片接入）。
+完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。`00001_init.sql` 已初始化全部 7 张核心表（其中 `works`、`resource_releases`、`download_mirrors`、`external_source_refs` 已接入导入读写，作品、资源、分流与 `media_assets` 已接入公开只读查询，`users`、`sessions` 已接入管理员鉴权；媒体写入能力由后续切片接入）。
 
 ```mermaid
 erDiagram

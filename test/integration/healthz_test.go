@@ -14,9 +14,18 @@ import (
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
+func testPublicRouter(t *testing.T, pinger httpapi.Pinger, catalog httpapi.WorkCatalog, mediaBase string, logger *slog.Logger) http.Handler {
+	t.Helper()
+	router, err := httpapi.NewRouter(pinger, catalog, nil, httpapi.RouterOptions{PublicMediaBaseURL: mediaBase, SessionCookieSecure: true}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return router
+}
+
 func TestHealthzWithPostgres(t *testing.T) {
 	pool, _ := integrationDB(t)
-	router := httpapi.NewRouter(pool, works.NewService(pool), "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router := testPublicRouter(t, pool, works.NewService(pool), "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
 
 	connected := httptest.NewRecorder()
 	router.ServeHTTP(connected, httptest.NewRequest(http.MethodGet, "/healthz", nil))

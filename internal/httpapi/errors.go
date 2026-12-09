@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
@@ -32,7 +35,17 @@ func (e *InvalidRequestError) Unwrap() error { return e.Err }
 // Call it before writing any response bytes.
 func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 	var invalid *InvalidRequestError
+	var limited *RateLimitError
 	switch {
+	case errors.Is(err, auth.ErrUnauthenticated):
+		clearSessionCookie(c)
+		writeErrorResponse(c, http.StatusUnauthorized, ErrorResponse{Code: "unauthenticated", Message: "unauthenticated"})
+	case errors.Is(err, auth.ErrForbidden):
+		writeErrorResponse(c, http.StatusForbidden, ErrorResponse{Code: "forbidden", Message: "forbidden"})
+	case errors.As(err, &limited):
+		seconds := max(1, int(math.Ceil(limited.RetryAfter.Seconds())))
+		c.Header("Retry-After", strconv.Itoa(seconds))
+		writeErrorResponse(c, http.StatusTooManyRequests, ErrorResponse{Code: "rate_limited", Message: "rate limited"})
 	case errors.As(err, &invalid):
 		response := ErrorResponse{Code: "invalid_request", Message: "invalid request"}
 		if len(invalid.Fields) > 0 {

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -24,11 +25,14 @@ func TestLoadServer(t *testing.T) {
 		{name: "missing database", unsetDatabase: true, wantErr: true},
 		{name: "empty database", wantErr: true},
 		{name: "whitespace database", databaseURL: " \t\n", wantErr: true},
-		{name: "defaults", databaseURL: exampleURL, want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "info"}, HTTPAddr: ":8080", PublicMediaBaseURL: "/media"}},
-		{name: "custom values", databaseURL: exampleURL, httpAddr: "127.0.0.1:9090", logLevel: "debug", want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "debug"}, HTTPAddr: "127.0.0.1:9090", PublicMediaBaseURL: "/media"}},
+		{name: "defaults", databaseURL: exampleURL, want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "info"}, HTTPAddr: ":8080", PublicMediaBaseURL: "/media", SessionCookieSecure: true, AdminAllowedOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"}}},
+		{name: "custom values", databaseURL: exampleURL, httpAddr: "127.0.0.1:9090", logLevel: "debug", want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "debug"}, HTTPAddr: "127.0.0.1:9090", PublicMediaBaseURL: "/media", SessionCookieSecure: true, AdminAllowedOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("DATABASE_URL", tt.databaseURL)
+			t.Setenv("ADMIN_ALLOWED_ORIGINS", "")
+			t.Setenv("SESSION_COOKIE_SECURE", "")
+			t.Setenv("TRUSTED_PROXIES", "")
 			t.Setenv("HTTP_ADDR", tt.httpAddr)
 			t.Setenv("PUBLIC_MEDIA_BASE_URL", "")
 			t.Setenv("LOG_LEVEL", tt.logLevel)
@@ -41,7 +45,7 @@ func TestLoadServer(t *testing.T) {
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("Load error: got %v, want error=%v", err, tt.wantErr)
 			}
-			if got != tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("Load: got %+v, want %+v (err=%v)", got, tt.want, err)
 			}
 			base, baseErr := config.LoadBase()
@@ -83,6 +87,9 @@ func TestPublicMediaBaseURL(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Setenv("DATABASE_URL", "postgres://example@localhost/moon")
+			t.Setenv("ADMIN_ALLOWED_ORIGINS", "")
+			t.Setenv("SESSION_COOKIE_SECURE", "")
+			t.Setenv("TRUSTED_PROXIES", "")
 			t.Setenv("PUBLIC_MEDIA_BASE_URL", tt.input)
 			got, err := config.LoadServer()
 			if (err != nil) != tt.invalid || got.PublicMediaBaseURL != tt.want {

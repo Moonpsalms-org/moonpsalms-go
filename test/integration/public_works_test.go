@@ -59,6 +59,13 @@ func publicRequest(t *testing.T, router http.Handler, path string, status int) *
 	if response.Code != status {
 		t.Fatalf("%s: got status=%d body=%s, want %d", path, response.Code, response.Body.String(), status)
 	}
+	validateHTTPContract(t, request, response)
+	assertNoPrivatePublicFields(t, response.Body.Bytes())
+	return response
+}
+
+func validateHTTPContract(t *testing.T, request *http.Request, response *httptest.ResponseRecorder) {
+	t.Helper()
 	loader := openapi3.NewLoader()
 	loader.Context = t.Context()
 	doc, err := loader.LoadFromFile("../../api/openapi.yaml")
@@ -79,10 +86,8 @@ func publicRequest(t *testing.T, router http.Handler, path string, status int) *
 	input := &openapi3filter.ResponseValidationInput{RequestValidationInput: &openapi3filter.RequestValidationInput{Request: request, PathParams: params, Route: route}, Status: response.Code, Header: response.Header(), Options: &openapi3filter.Options{IncludeResponseStatus: true}}
 	input.SetBodyBytes(response.Body.Bytes())
 	if err := openapi3filter.ValidateResponse(t.Context(), input); err != nil {
-		t.Fatalf("%s contract: %v", path, err)
+		t.Fatalf("%s %s contract: %v", request.Method, request.URL.Path, err)
 	}
-	assertNoPrivatePublicFields(t, response.Body.Bytes())
-	return response
 }
 
 func assertNoPrivatePublicFields(t *testing.T, body []byte) {
@@ -113,7 +118,7 @@ func assertNoPrivatePublicFields(t *testing.T, body []byte) {
 
 func TestPublicWorkVisibility(t *testing.T) {
 	pool, service := integrationDB(t)
-	router := httpapi.NewRouter(pool, service, "https://cdn.example.test/assets", slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router := testPublicRouter(t, pool, service, "https://cdn.example.test/assets", slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	workID := publicWorkFixture(t, pool, "visible", "Visible", "galgame", "sfw", "published", false)
 	for _, tt := range []struct {
 		slug, state string
@@ -250,7 +255,7 @@ func TestPublicWorkVisibility(t *testing.T) {
 
 func TestPublicWorkFiltersAndPagination(t *testing.T) {
 	pool, service := integrationDB(t)
-	router := httpapi.NewRouter(pool, service, "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router := testPublicRouter(t, pool, service, "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	for _, tt := range []struct{ slug, title, channel, rating string }{{"plain", "Moon Basic", "galgame", "sfw"}, {"percent", "Moon 100%", "galgame", "nsfw"}, {"underscore", "Moon_Extra", "rpg", "sfw"}, {"slash", `Moon\Path`, "rpg", "nsfw"}} {
 		publicWorkFixture(t, pool, tt.slug, tt.title, tt.channel, tt.rating, "published", false)
 	}

@@ -62,7 +62,7 @@ func TestPublicWorkQueryValidation(t *testing.T) {
 				t.Fatal("invalid query reached catalog")
 				return works.PublicWorkList{}, nil
 			}}
-			router := httpapi.NewRouter(nil, catalog, "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
+			router := testRouter(t, nil, catalog, "", slog.New(slog.NewJSONHandler(io.Discard, nil)))
 			request := httptest.NewRequest(http.MethodGet, "/api/v1/works?"+tt.query, nil)
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -117,7 +117,7 @@ func TestPublicWorkList(t *testing.T) {
 				}
 				return works.PublicWorkList{Page: filter.Page, PageSize: filter.PageSize, Total: int64(len(tt.items)), Items: tt.items}, nil
 			}}
-			router := httpapi.NewRouter(nil, catalog, tt.base, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+			router := testRouter(t, nil, catalog, tt.base, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 			request := httptest.NewRequest(http.MethodGet, "/api/v1/works?"+tt.query, nil)
 			request.Header.Set("X-Request-Id", "catalog-test")
 			response := httptest.NewRecorder()
@@ -218,7 +218,7 @@ func TestPublicWorkDetail(t *testing.T) {
 				}
 				return tt.result, tt.err
 			}}
-			router := httpapi.NewRouter(nil, catalog, tt.base, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+			router := testRouter(t, nil, catalog, tt.base, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 			request := httptest.NewRequest(http.MethodGet, "/api/v1/works/moon", nil)
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, request)
@@ -264,7 +264,7 @@ func TestInvalidPublicWorkSlug(t *testing.T) {
 			}}
 			request := httptest.NewRequest(http.MethodGet, tt.path, nil)
 			response := httptest.NewRecorder()
-			httpapi.NewRouter(nil, catalog, "", slog.New(slog.NewJSONHandler(io.Discard, nil))).ServeHTTP(response, request)
+			testRouter(t, nil, catalog, "", slog.New(slog.NewJSONHandler(io.Discard, nil))).ServeHTTP(response, request)
 			var body httpapi.ErrorResponse
 			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 				t.Fatalf("unmarshal response: got err=%v, want nil", err)

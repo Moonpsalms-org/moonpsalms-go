@@ -22,6 +22,15 @@ type pingFunc func(context.Context) error
 
 func (f pingFunc) Ping(ctx context.Context) error { return f(ctx) }
 
+func testRouter(t *testing.T, pinger httpapi.Pinger, catalog httpapi.WorkCatalog, mediaBase string, logger *slog.Logger) http.Handler {
+	t.Helper()
+	router, err := httpapi.NewRouter(pinger, catalog, nil, httpapi.RouterOptions{PublicMediaBaseURL: mediaBase, SessionCookieSecure: true}, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return router
+}
+
 func TestMain(m *testing.M) {
 	gin.SetMode(gin.TestMode)
 	os.Exit(m.Run())
@@ -39,7 +48,7 @@ func TestHealthz(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
 			logger := slog.New(slog.NewJSONHandler(&output, nil))
-			router := httpapi.NewRouter(pingFunc(func(context.Context) error { return tt.err }), nil, "", logger)
+			router := testRouter(t, pingFunc(func(context.Context) error { return tt.err }), nil, "", logger)
 			response := httptest.NewRecorder()
 			request := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 			request.Header.Set("X-Request-Id", "health-test")
@@ -68,7 +77,7 @@ func TestRecoverAbortHandler(t *testing.T) {
 	for _, abort := range []error{http.ErrAbortHandler, fmt.Errorf("abort response: %w", http.ErrAbortHandler)} {
 		t.Run(abort.Error(), func(t *testing.T) {
 			var output bytes.Buffer
-			router := httpapi.NewRouter(pingFunc(func(context.Context) error { panic(abort) }), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))
+			router := testRouter(t, pingFunc(func(context.Context) error { panic(abort) }), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))
 			response := httptest.NewRecorder()
 			defer func() {
 				if got := recover(); got != abort {
@@ -110,7 +119,7 @@ func TestRecoverAfterResponseStarted(t *testing.T) {
 
 func TestHealthzContext(t *testing.T) {
 	var pingCtx context.Context
-	router := httpapi.NewRouter(pingFunc(func(ctx context.Context) error {
+	router := testRouter(t, pingFunc(func(ctx context.Context) error {
 		pingCtx = ctx
 		deadline, ok := ctx.Deadline()
 		if remaining := time.Until(deadline); !ok || remaining <= 0 || remaining > 2*time.Second {
@@ -130,7 +139,7 @@ func TestHealthzContext(t *testing.T) {
 func TestRecoverMiddleware(t *testing.T) {
 	var output bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&output, nil))
-	router := httpapi.NewRouter(pingFunc(func(context.Context) error {
+	router := testRouter(t, pingFunc(func(context.Context) error {
 		panic("unexpected failure")
 	}), nil, "", logger)
 	response := httptest.NewRecorder()
@@ -184,7 +193,7 @@ func TestNoRoute(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
-			router := httpapi.NewRouter(pingFunc(func(context.Context) error {
+			router := testRouter(t, pingFunc(func(context.Context) error {
 				t.Fatal("unknown route called the health checker")
 				return nil
 			}), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))

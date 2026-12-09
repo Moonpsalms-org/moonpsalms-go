@@ -39,7 +39,7 @@ func TestRequestID(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var output bytes.Buffer
 			var contextID string
-			router := httpapi.NewRouter(pingFunc(func(ctx context.Context) error {
+			router := testRouter(t, pingFunc(func(ctx context.Context) error {
 				contextID = httpapi.RequestIDFromContext(ctx)
 				return nil
 			}), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))
@@ -86,7 +86,7 @@ func TestRequestID(t *testing.T) {
 
 func TestRequestIDGeneratedPerRequest(t *testing.T) {
 	var output bytes.Buffer
-	router := httpapi.NewRouter(pingFunc(func(context.Context) error { return nil }), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))
+	router := testRouter(t, pingFunc(func(context.Context) error { return nil }), nil, "", slog.New(slog.NewJSONHandler(&output, nil)))
 	first, second := httptest.NewRecorder(), httptest.NewRecorder()
 	router.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/healthz", nil))
 	router.ServeHTTP(second, httptest.NewRequest(http.MethodGet, "/healthz", nil))

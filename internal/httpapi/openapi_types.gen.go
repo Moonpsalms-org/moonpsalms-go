@@ -7,6 +7,21 @@ import (
 	"time"
 )
 
+// Defines values for AdminUserRole.
+const (
+	Admin AdminUserRole = "admin"
+)
+
+// Valid indicates whether the value is a known member of the AdminUserRole enum.
+func (e AdminUserRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthOKStatus.
 const (
 	Ok HealthOKStatus = "ok"
@@ -94,6 +109,16 @@ func (e ListPublicWorksParamsContentRating) Valid() bool {
 	}
 }
 
+// AdminUser defines model for AdminUser.
+type AdminUser struct {
+	Id       string        `json:"id"`
+	Role     AdminUserRole `json:"role"`
+	Username string        `json:"username"`
+}
+
+// AdminUserRole defines model for AdminUser.Role.
+type AdminUserRole string
+
 // Company defines model for Company.
 type Company struct {
 	Name string `json:"name"`
@@ -138,6 +163,19 @@ type LocalizedText struct {
 	Lang      string `json:"lang"`
 	Source    string `json:"source"`
 	Value     string `json:"value"`
+}
+
+// LoginRequest defines model for LoginRequest.
+type LoginRequest struct {
+	// Password At most 128 UTF-8 bytes
+	Password string `json:"password"`
+	Username string `json:"username"`
+}
+
+// LoginResponse defines model for LoginResponse.
+type LoginResponse struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	User      AdminUser `json:"user"`
 }
 
 // OfficialLink defines model for OfficialLink.
@@ -235,6 +273,9 @@ type WorkSummary struct {
 	UpdatedAt     time.Time    `json:"updated_at"`
 }
 
+// Forbidden defines model for Forbidden.
+type Forbidden = ErrorResponse
+
 // InternalError defines model for InternalError.
 type InternalError = ErrorResponse
 
@@ -243,6 +284,12 @@ type InvalidRequest = ErrorResponse
 
 // NotFound defines model for NotFound.
 type NotFound = ErrorResponse
+
+// RateLimited defines model for RateLimited.
+type RateLimited = ErrorResponse
+
+// Unauthenticated defines model for Unauthenticated.
+type Unauthenticated = ErrorResponse
 
 // ListPublicWorksParams defines parameters for ListPublicWorks.
 type ListPublicWorksParams struct {
@@ -260,3 +307,6 @@ type ListPublicWorksParamsChannel string
 
 // ListPublicWorksParamsContentRating defines parameters for ListPublicWorks.
 type ListPublicWorksParamsContentRating string
+
+// LoginAdminJSONRequestBody defines body for LoginAdmin for application/json ContentType.
+type LoginAdminJSONRequestBody = LoginRequest

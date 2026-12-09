@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/config"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
 	"github.com/sayafx/moonpsalms-go/internal/store"
@@ -25,12 +26,23 @@ func main() {
 }
 
 func run() error {
-	if len(os.Args) != 2 || (os.Args[1] != "serve" && os.Args[1] != "migrate") {
-		return errors.New("usage: server <serve|migrate>")
+	if len(os.Args) < 2 {
+		return errors.New(serverUsage)
+	}
+	command := os.Args[1]
+	var admin adminCredentials
+	if command == "create-admin" {
+		var err error
+		admin, err = readAdminCredentials(os.Args[2:], os.Stdin, os.Getenv("ADMIN_PASSWORD"))
+		if err != nil {
+			return err
+		}
+	} else if len(os.Args) != 2 || (command != "serve" && command != "migrate") {
+		return errors.New(serverUsage)
 	}
 	var cfg config.Server
 	var err error
-	if os.Args[1] == "serve" {
+	if command == "serve" {
 		cfg, err = config.LoadServer()
 	} else {
 		cfg.Base, err = config.LoadBase()
@@ -44,7 +56,7 @@ func run() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if os.Args[1] == "migrate" {
+	if command == "migrate" {
 		return migrate(ctx, cfg.DatabaseURL, logger)
 	}
 	pool, err := store.NewPool(ctx, cfg.DatabaseURL)
@@ -52,10 +64,26 @@ func run() error {
 		return err
 	}
 	defer pool.Close()
+	if command == "create-admin" {
+		if err := auth.NewService(pool).UpsertAdmin(ctx, admin.username, admin.password); err != nil {
+			return err
+		}
+		logger.InfoContext(ctx, "administrator credentials updated")
+		return nil
+	}
 	httpapi.SetReleaseMode()
+	handler, err := httpapi.NewRouter(pool, works.NewService(pool), auth.NewService(pool), httpapi.RouterOptions{
+		PublicMediaBaseURL:  cfg.PublicMediaBaseURL,
+		AllowedOrigins:      cfg.AdminAllowedOrigins,
+		SessionCookieSecure: cfg.SessionCookieSecure,
+		TrustedProxies:      cfg.TrustedProxies,
+	}, logger)
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(pool, works.NewService(pool), cfg.PublicMediaBaseURL, logger),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

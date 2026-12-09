@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
@@ -23,17 +24,42 @@ type WorkCatalog interface {
 	GetPublicWorkBySlug(context.Context, string) (works.PublicWork, error)
 }
 
+// SessionService manages identities and opaque tokens without HTTP dependencies.
+// Implementations must support concurrent calls and honor context cancellation.
+// Login and Authenticate return active administrators only; invalid credentials
+// or sessions return auth.ErrUnauthenticated, and verified non-admins return
+// auth.ErrForbidden. Raw tokens must never be logged.
+type SessionService interface {
+	Login(context.Context, string, string) (auth.Session, error)
+	Authenticate(context.Context, string) (auth.User, error)
+	Logout(context.Context, string) error
+}
+
+// RouterOptions contains validated server configuration. Cookie security must be
+// set explicitly from config.LoadServer, whose default is true. Nil trusted
+// proxies disables trust in all forwarded client IP headers.
+type RouterOptions struct {
+	PublicMediaBaseURL  string
+	AllowedOrigins      []string
+	SessionCookieSecure bool
+	TrustedProxies      []string
+}
+
 // SetReleaseMode configures Gin before constructing any production handlers.
 func SetReleaseMode() { gin.SetMode(gin.ReleaseMode) }
 
 // NewRouter returns a handler for public work queries and database health checks,
-// with request logging and panic recovery. publicMediaBaseURL is a validated
-// origin/path prefix from config.LoadServer; an empty value defaults to /media.
+// with request logging, panic recovery, and administrator session routes.
+// Options come from config.LoadServer; an empty media prefix defaults to /media.
 // Configure the mode before constructing handlers or serving concurrent requests.
-func NewRouter(pinger Pinger, catalog WorkCatalog, publicMediaBaseURL string, logger *slog.Logger) http.Handler {
+func NewRouter(pinger Pinger, catalog WorkCatalog, sessions SessionService, options RouterOptions, logger *slog.Logger) (http.Handler, error) {
 	router := gin.New()
-	router.Use(RequestID(), RequestLog(logger), Recover(logger))
-	registerPublicWorks(router, catalog, publicMediaBaseURL, logger)
+	if err := router.SetTrustedProxies(options.TrustedProxies); err != nil {
+		return nil, err
+	}
+	router.Use(RequestID(), RequestLog(logger), Recover(logger), cookiePolicy(options.SessionCookieSecure), RequireAdminOrigin(options.AllowedOrigins, logger))
+	registerPublicWorks(router, catalog, options.PublicMediaBaseURL, logger)
+	registerSessions(router, sessions, logger)
 	router.NoRoute(func(c *gin.Context) {
 		writeErrorResponse(c, http.StatusNotFound, ErrorResponse{Code: "not_found", Message: "not found"})
 	})
@@ -47,5 +73,5 @@ func NewRouter(pinger Pinger, catalog WorkCatalog, publicMediaBaseURL string, lo
 		}
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
-	return router
+	return router, nil
 }

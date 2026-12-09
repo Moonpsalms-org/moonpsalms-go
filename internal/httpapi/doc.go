@@ -2,6 +2,10 @@
 // IDs, structured request logs, panic recovery, strict JSON decoding, and public
 // error mapping. Gin contexts and HTTP status codes stay within this package;
 // business services receive standard context.Context values instead.
+// Administrator writes require an exact configured Origin, and protected routes
+// authenticate a live database session before passing identity through context.
+// Cookie issuance/removal and bounded per-IP login limiting stay in this package;
+// password hashing, role checks, and session persistence belong to auth.
 // Public list/detail routes consume the caller-defined WorkCatalog interface;
 // explicit DTO mapping excludes persistence metadata, constructs media URLs from
 // a configured public prefix, and serializes empty arrays as [] rather than null.

@@ -3,6 +3,59 @@ info:
   title: Moonpsalms API
   version: 0.1.0
 paths:
+  /api/admin/session:
+    post:
+      operationId: loginAdmin
+      summary: Create an administrator session
+      description: Requires an exact allowed Origin and permits ten attempts per IP per minute.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated administrator and session expiry
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: logoutAdmin
+      summary: Revoke the current administrator session
+      description: Requires an exact allowed Origin and a currently valid administrator session.
+      security:
+        - adminSession: []
+      responses:
+        '204':
+          description: Session revoked and Cookie cleared
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+            Set-Cookie:
+              $ref: '#/components/headers/SessionCookie'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/works:
     get:
       operationId: listPublicWorks
@@ -89,7 +142,17 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
 components:
+  securitySchemes:
+    adminSession:
+      type: apiKey
+      in: cookie
+      name: moon_admin_session
   headers:
+    SessionCookie:
+      description: HttpOnly SameSite=Lax session Cookie with Path=/; invalid sessions clear it.
+      required: true
+      schema:
+        type: string
     RequestId:
       description: Request identifier for log correlation
       required: true
@@ -99,6 +162,38 @@ components:
         maxLength: 64
         pattern: '^[A-Za-z0-9._-]+$'
   responses:
+    Unauthenticated:
+      description: Invalid credentials or missing, expired, revoked or disabled-account session
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Set-Cookie:
+          $ref: '#/components/headers/SessionCookie'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Missing/disallowed Origin or authenticated non-administrator
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    RateLimited:
+      description: Login attempt limit exceeded
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        Retry-After:
+          required: true
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     InvalidRequest:
       description: Invalid query or path parameters
       headers:
@@ -127,6 +222,33 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username: {type: string, minLength: 1, maxLength: 64}
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: At most 128 UTF-8 bytes
+    AdminUser:
+      type: object
+      additionalProperties: false
+      required: [id, username, role]
+      properties:
+        id: {type: string}
+        username: {type: string}
+        role: {type: string, enum: [admin]}
+    LoginResponse:
+      type: object
+      additionalProperties: false
+      required: [user, expires_at]
+      properties:
+        user:
+          $ref: '#/components/schemas/AdminUser'
+        expires_at: {type: string, format: date-time}
     WorkListResponse:
       type: object
       additionalProperties: false
