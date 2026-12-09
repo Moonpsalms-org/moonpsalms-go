@@ -1,0 +1,53 @@
+package httpapi
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/sayafx/moonpsalms-go/internal/works"
+)
+
+// InvalidRequestError marks parameter validation or JSON decoding failures as HTTP 400.
+// Fields contains optional public field messages; Err is retained for errors.Is/As
+// and is never sent to the client.
+type InvalidRequestError struct {
+	Fields map[string]string
+	Err    error
+}
+
+func (e *InvalidRequestError) Error() string {
+	if e.Err != nil {
+		return fmt.Sprintf("invalid request: %v", e.Err)
+	}
+	return "invalid request"
+}
+
+func (e *InvalidRequestError) Unwrap() error { return e.Err }
+
+// WriteError maps a handler error to the public error contract and aborts the
+// remaining handlers. Unclassified errors are logged once without exposing details.
+// Call it before writing any response bytes.
+func WriteError(c *gin.Context, logger *slog.Logger, err error) {
+	var invalid *InvalidRequestError
+	switch {
+	case errors.As(err, &invalid):
+		response := ErrorResponse{Code: "invalid_request", Message: "invalid request"}
+		if len(invalid.Fields) > 0 {
+			response.Fields = &invalid.Fields
+		}
+		writeErrorResponse(c, http.StatusBadRequest, response)
+	case errors.Is(err, works.ErrConflict):
+		writeErrorResponse(c, http.StatusConflict, ErrorResponse{Code: "conflict", Message: "conflict"})
+	default:
+		logger.ErrorContext(c.Request.Context(), "http request failed", "request_id", RequestIDFromContext(c.Request.Context()), "err", err)
+		writeErrorResponse(c, http.StatusInternalServerError, ErrorResponse{Code: "internal_error", Message: "internal server error"})
+	}
+}
+
+func writeErrorResponse(c *gin.Context, status int, response ErrorResponse) {
+	response.RequestId = RequestIDFromContext(c.Request.Context())
+	c.AbortWithStatusJSON(status, response)
+}

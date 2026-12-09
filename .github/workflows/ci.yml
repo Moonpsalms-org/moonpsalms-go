@@ -49,11 +49,12 @@ jobs:
       - name: Format and static analysis
         run: just check
 
-      - name: Verify sqlc generated code is in sync
+      - name: Verify generated code is in sync
         run: |
           just sqlc
+          just api-generate
           if [ -n "$(git status --porcelain)" ]; then
-            echo "::error::internal/store generated files are out of sync. Run 'just sqlc' and commit the changes."
+            echo "::error::Generated files are out of sync. Run 'just sqlc' and 'just api-generate' and commit the changes."
             git status --short
             git diff
             exit 1

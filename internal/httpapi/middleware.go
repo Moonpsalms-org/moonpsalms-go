@@ -15,7 +15,7 @@ func RequestLog(logger *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
-		logger.InfoContext(c.Request.Context(), "http request", "method", c.Request.Method, "path", c.Request.URL.Path, "status", c.Writer.Status(), "duration", time.Since(start))
+		logger.InfoContext(c.Request.Context(), "http request", "request_id", RequestIDFromContext(c.Request.Context()), "method", c.Request.Method, "path", c.Request.URL.Path, "status", c.Writer.Status(), "duration", time.Since(start))
 	}
 }
 
@@ -28,12 +28,12 @@ func Recover(logger *slog.Logger) gin.HandlerFunc {
 				if err, ok := r.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(r)
 				}
-				logger.ErrorContext(c.Request.Context(), "http panic recovered", "panic", r, "stack", string(debug.Stack()))
+				logger.ErrorContext(c.Request.Context(), "http panic recovered", "request_id", RequestIDFromContext(c.Request.Context()), "panic", r, "stack", string(debug.Stack()))
 				if c.Writer.Written() {
 					c.Abort()
 					return
 				}
-				c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
+				writeErrorResponse(c, http.StatusInternalServerError, ErrorResponse{Code: "internal_error", Message: "internal server error"})
 			}
 		}()
 		c.Next()

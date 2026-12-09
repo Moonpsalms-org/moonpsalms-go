@@ -41,16 +41,22 @@ func TestHealthz(t *testing.T) {
 			logger := slog.New(slog.NewJSONHandler(&output, nil))
 			router := httpapi.NewRouter(pingFunc(func(context.Context) error { return tt.err }), logger)
 			response := httptest.NewRecorder()
-			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+			request := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+			request.Header.Set("X-Request-Id", "health-test")
+			router.ServeHTTP(response, request)
 			if response.Code != tt.status {
 				t.Fatalf("status: got %d, want %d", response.Code, tt.status)
 			}
+			validateResponseContract(t, request, response)
 			if tt.err != nil {
-				var entry struct{ Level, Msg, Err string }
+				var entry struct {
+					Level, Msg, Err string
+					RequestID       string `json:"request_id"`
+				}
 				if err := json.NewDecoder(&output).Decode(&entry); err != nil {
 					t.Fatal(err)
 				}
-				if entry.Level != "WARN" || entry.Msg != "database health check failed" || entry.Err != tt.err.Error() {
+				if entry.Level != "WARN" || entry.Msg != "database health check failed" || entry.Err != tt.err.Error() || entry.RequestID != "health-test" {
 					t.Fatalf("health log: got %+v, want warning with database error", entry)
 				}
 			}
@@ -82,7 +88,7 @@ func TestRecoverAfterResponseStarted(t *testing.T) {
 		t.Run(fmt.Sprintf("body=%q", body), func(t *testing.T) {
 			var output bytes.Buffer
 			router := gin.New()
-			router.Use(httpapi.Recover(slog.New(slog.NewJSONHandler(&output, nil))))
+			router.Use(httpapi.RequestID(), httpapi.Recover(slog.New(slog.NewJSONHandler(&output, nil))))
 			var requestContext *gin.Context
 			router.GET("/partial", func(c *gin.Context) {
 				requestContext = c
@@ -128,33 +134,87 @@ func TestRecoverMiddleware(t *testing.T) {
 		panic("unexpected failure")
 	}), logger)
 	response := httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	request := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+	request.Header.Set("X-Request-Id", "panic-test")
+	router.ServeHTTP(response, request)
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("status: got %d, want %d", response.Code, http.StatusInternalServerError)
 	}
-	if got, want := response.Body.String(), `{"error":"internal_error"}`; got != want {
-		t.Fatalf("response: got %q, want %q", got, want)
+	var body httpapi.ErrorResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
 	}
+	if body.Code != "internal_error" || body.Message != "internal server error" || body.RequestId != "panic-test" {
+		t.Fatalf("response: got %+v, want internal_error, safe message and request_id=panic-test", body)
+	}
+	validateResponseContract(t, request, response)
 	decoder := json.NewDecoder(&output)
 	var panicLog struct {
-		Panic string `json:"panic"`
-		Stack string `json:"stack"`
+		Panic     string `json:"panic"`
+		Stack     string `json:"stack"`
+		RequestID string `json:"request_id"`
 	}
 	if err := decoder.Decode(&panicLog); err != nil {
 		t.Fatalf("decode panic log: got err=%v, want nil", err)
 	}
-	if panicLog.Panic != "unexpected failure" || panicLog.Stack == "" {
-		t.Fatalf("panic log: got panic=%q stack=%q, want panic=%q and nonempty stack", panicLog.Panic, panicLog.Stack, "unexpected failure")
+	if panicLog.Panic != "unexpected failure" || panicLog.Stack == "" || panicLog.RequestID != "panic-test" {
+		t.Fatalf("panic log: got panic=%q stack=%q request_id=%q, want panic=%q, nonempty stack and request_id=%q", panicLog.Panic, panicLog.Stack, panicLog.RequestID, "unexpected failure", "panic-test")
 	}
 	var requestLog struct {
-		Method string `json:"method"`
-		Path   string `json:"path"`
-		Status int    `json:"status"`
+		Method    string `json:"method"`
+		Path      string `json:"path"`
+		Status    int    `json:"status"`
+		RequestID string `json:"request_id"`
 	}
 	if err := decoder.Decode(&requestLog); err != nil {
 		t.Fatalf("decode request log: got err=%v, want nil", err)
 	}
-	if requestLog.Method != http.MethodGet || requestLog.Path != "/healthz" || requestLog.Status != http.StatusInternalServerError {
+	if requestLog.Method != http.MethodGet || requestLog.Path != "/healthz" || requestLog.Status != http.StatusInternalServerError || requestLog.RequestID != "panic-test" {
 		t.Fatalf("request log: got %+v, want method=GET path=/healthz status=500", requestLog)
+	}
+}
+
+func TestNoRoute(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		requestID string
+	}{
+		{"provided request ID", "not-found-test"},
+		{"generated request ID", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var output bytes.Buffer
+			router := httpapi.NewRouter(pingFunc(func(context.Context) error {
+				t.Fatal("unknown route called the health checker")
+				return nil
+			}), slog.New(slog.NewJSONHandler(&output, nil)))
+			request := httptest.NewRequest(http.MethodGet, "/does-not-exist", nil)
+			if tt.requestID != "" {
+				request.Header.Set("X-Request-Id", tt.requestID)
+			}
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			var body httpapi.ErrorResponse
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+				t.Fatalf("unmarshal response: got err=%v, want nil", err)
+			}
+			headerID := response.Header().Get("X-Request-Id")
+			if response.Code != http.StatusNotFound || body.Code != "not_found" || body.Message != "not found" || body.Fields != nil || body.Missing != nil || headerID == "" || body.RequestId != headerID {
+				t.Fatalf("unknown route: got status=%d header_id=%q body=%+v, want correlated 404 not_found", response.Code, headerID, body)
+			}
+			if tt.requestID != "" && body.RequestId != tt.requestID {
+				t.Fatalf("request_id: got %q, want %q", body.RequestId, tt.requestID)
+			}
+			var entry struct {
+				Status    int    `json:"status"`
+				RequestID string `json:"request_id"`
+			}
+			if err := json.NewDecoder(&output).Decode(&entry); err != nil {
+				t.Fatalf("decode request log: got err=%v, want nil", err)
+			}
+			if entry.Status != http.StatusNotFound || entry.RequestID != body.RequestId {
+				t.Fatalf("unknown route log: got %+v, want status=404 request_id=%q", entry, body.RequestId)
+			}
+		})
 	}
 }

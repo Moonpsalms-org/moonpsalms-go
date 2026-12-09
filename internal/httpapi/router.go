@@ -22,12 +22,15 @@ func SetReleaseMode() { gin.SetMode(gin.ReleaseMode) }
 // Configure the mode before constructing handlers or serving concurrent requests.
 func NewRouter(pinger Pinger, logger *slog.Logger) http.Handler {
 	router := gin.New()
-	router.Use(RequestLog(logger), Recover(logger))
+	router.Use(RequestID(), RequestLog(logger), Recover(logger))
+	router.NoRoute(func(c *gin.Context) {
+		writeErrorResponse(c, http.StatusNotFound, ErrorResponse{Code: "not_found", Message: "not found"})
+	})
 	router.GET("/healthz", func(c *gin.Context) {
 		ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 		defer cancel()
 		if err := pinger.Ping(ctx); err != nil {
-			logger.WarnContext(c.Request.Context(), "database health check failed", "err", err)
+			logger.WarnContext(c.Request.Context(), "database health check failed", "request_id", RequestIDFromContext(c.Request.Context()), "err", err)
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unavailable"})
 			return
 		}

@@ -17,9 +17,10 @@ moonpsalms-go/
 ├── internal/
 │   ├── works/            # 核心业务层（全仓唯一主库写入口：跨表事务、字段锁与发布项派生规则）
 │   ├── importer/         # JSONL v1.0 严格解码、跨语言 canonical SHA-256 校验与流式调度（含 testdata/ 金样）
-│   ├── httpapi/          # Gin HTTP 接入层（路由、结构化请求日志、panic 恢复与 GET /healthz）
+│   ├── httpapi/          # Gin HTTP 接入层（OpenAPI DTO、请求 ID、日志、严格 JSON 解码、错误映射与 GET /healthz）
 │   ├── store/            # 数据访问层（sqlc 生成代码 + pgxpool 脱敏建连、WithTx 事务封装、goose 迁移执行器）
 │   └── config/           # 环境变量分层加载与 slog JSON 日志初始化
+├── api/                  # OpenAPI 3.0.3 契约与 models-only 生成配置
 ├── db/
 │   ├── migrations/       # 嵌入二进制的 goose 版本化 SQL 迁移（00001_init.sql）
 │   └── queries/          # 按表拆分的 sqlc 查询源文件
@@ -41,6 +42,7 @@ flowchart TD
     CmdImporter --> Store
 
     Importer --> Works
+    HTTPAPI --> Works
     Works --> Store
     Store --> Migrations["db/migrations"]
 ```
@@ -57,6 +59,16 @@ flowchart TD
 6. **HTTP 超时与恢复契约**：
    - `cmd/server` 显式配置请求头读取（5s）、请求体读取（15s）、响应写入（30s）与空闲连接（60s）超时，停机时提供 10s 优雅退出与强制关闭兜底。
    - HTTP 恢复中间件（`internal/httpapi`）对 `http.ErrAbortHandler` 原样重抛交还标准库处理；响应流已开始写出后发生 panic 时仅记录堆栈并中止连接，不拼入残缺 500 JSON。
+
+生产包依赖门禁随 `just test` 运行：单次 `go list` 只检查生产代码的直接与传递依赖，不将测试导入纳入限制。除上述在线入口隔离外，业务层与存储层（包括后续新增的 `auth`、`media`、`metadata`、`objstore`）禁止传递依赖 Gin 或 `httpapi`；`works`、`store` 禁止直接导入 `net/http`，`httpapi`、`importer` 禁止直接导入 `store`。
+
+### HTTP 契约与错误边界
+
+- `api/openapi.yaml` 是 HTTP 线格式的唯一事实源，当前描述 `GET /healthz` 的 200、503 与 500 响应；`just api-generate` 使用固定版本的 `oapi-codegen`，仅向 `internal/httpapi` 生成 DTO，不生成服务端路由。CI 同时检查 OpenAPI 与 sqlc 生成代码零漂移，测试通过 `kin-openapi` 校验实际探活及恢复响应。
+- 最外层请求 ID 中间件仅采纳长度为 1～64 且字符属于 `[A-Za-z0-9._-]` 的 `X-Request-Id`，否则使用标准库安全随机源生成 16 字节并编码为 32 位十六进制 ID。ID 写入响应头与请求上下文，请求日志、panic 日志、错误日志及探活告警均包含 `request_id`。
+- `/healthz` 保持 `200 {"status":"ok"}` 与 `503 {"status":"unavailable"}`；其他错误使用统一模型，必填 `code`、`message`、`request_id`，可选字段级错误 `fields` 与发布缺失项 `missing`。未知路由返回 `404 not_found`，响应开始前的 panic 返回 `500 internal_error`。
+- `httpapi.WriteError` 将包装后的 `works.ErrConflict` 映射为 `409 conflict`，将参数校验与 JSON 解码错误映射为 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
+- 严格 JSON 解码由处理器显式指定正数请求体上限，拒绝未知结构体字段与首个 JSON 值后的额外内容；尾随空白也计入总字节数限制，解码错误交由集中错误映射返回 400。
 
 ## 3. 数据库表关系与约束设计意图
 

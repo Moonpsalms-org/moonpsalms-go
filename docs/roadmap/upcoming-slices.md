@@ -87,15 +87,15 @@ flowchart LR
 
 ### 3.2 集中错误映射（`httpapi/errors.go`）
 
+已落地的 `works.ErrConflict`、参数与 JSON 解码错误及未分类错误映射见[HTTP 契约与错误边界](../architecture.md#http-契约与错误边界)。下列映射在对应业务包与错误落地时接入：
+
 | 业务错误 | HTTP 状态码 | 响应要点 |
 | :--- | :--- | :--- |
 | `works.ErrNotFound` / `media.ErrNotFound` | `404` | 统一错误码 `not_found` |
-| `works.ErrConflict` / `works.ErrLastActiveMirror` | `409` | 区分唯一键冲突与 `last_active_mirror` |
+| `works.ErrLastActiveMirror` | `409` | 错误码 `last_active_mirror` |
 | `works.ErrPublishRequirementsNotMet` | `422` | 返回 `missing[]` 缺失项清单 |
 | `auth.ErrUnauthenticated` | `401` | 清除失效 Cookie |
 | `auth.ErrForbidden` | `403` | 已登录但角色非 `admin` |
-| 参数校验失败 | `400` | 返回字段级校验错误 |
-| 其他未分类错误 | `500` | 记录 `slog` 错误日志，不向客户端暴露内部细节 |
 
 ## 4. 媒体转存（`--sync-media`）与自动发布（`--auto-publish`）规格
 
@@ -105,5 +105,5 @@ flowchart LR
 
 ## 5. 待协同项与远期扩展预留（Post-MVP）
 
-- **前后端契约同步**：手写 OpenAPI 生成 Go/TS 类型或由 Go 结构体导出 TS 类型，在 `web/` 前端工程初始化时确定。
+- **前端类型同步**：在 `web/` 前端工程初始化时基于 `api/openapi.yaml` 确定 TypeScript 类型生成流程。
 - **Post-MVP 接入点**（当前严禁提前引入）：Redis 缓存（`internal/cache`）、基于 PostgreSQL 的异步任务队列（`cmd/jobrunner` + `internal/jobs`，遵守禁用 `work*` 词根约定）、独立搜索引擎（`internal/search`）、站内对象存储文件包（`ResourceFileSet` / `ResourceFile`）。

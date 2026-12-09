@@ -39,6 +39,10 @@ clean:
 sqlc:
     go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1 generate
 
+# 根据 OpenAPI 契约重新生成 HTTP DTO（不生成服务端路由）
+api-generate:
+    go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config api/oapi-codegen.yaml api/openapi.yaml
+
 # 执行本地开发库 moon 迁移
 migrate:
     go run ./cmd/server migrate
