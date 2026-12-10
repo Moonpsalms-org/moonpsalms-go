@@ -39,7 +39,7 @@ func mediaAdminRouter(t *testing.T, svc httpapi.MediaManager, mediaBase string) 
 	sessions := sessionStub{authenticate: func(context.Context, string) (auth.User, error) {
 		return auth.User{ID: "admin-id", Username: "admin", Role: "admin"}, nil
 	}}
-	router, err := httpapi.NewRouter(nil, nil, sessions, svc, httpapi.RouterOptions{
+	router, err := httpapi.NewRouter(nil, nil, sessions, svc, nil, httpapi.RouterOptions{
 		PublicMediaBaseURL:  mediaBase,
 		AllowedOrigins:      []string{adminOrigin},
 		SessionCookieSecure: true,

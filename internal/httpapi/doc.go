@@ -10,6 +10,11 @@
 // explicit DTO mapping excludes persistence metadata, constructs media URLs from
 // a configured public prefix, and serializes empty arrays as [] rather than null.
 //
+// Admin aggregate routes consume AdminCatalog; generated nullable types stay
+// here and become transport-independent works.PatchField values. Non-nullable
+// request properties reject null before decoding pointers. Explicit DTO mapping
+// exposes management state without coupling domain models to JSON responses.
+//
 // NewRouter installs RequestID before RequestLog and Recover. Request IDs are
 // available through RequestIDFromContext for downstream correlation. Handlers
 // pass errors to WriteError once, before writing a response; only unclassified

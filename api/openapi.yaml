@@ -3,6 +3,515 @@ info:
   title: Moonpsalms API
   version: 0.1.0
 paths:
+  /api/admin/works:
+    get:
+      operationId: "listAdminWorks"
+      security:
+        -
+          adminSession: []
+      responses:
+        200:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWorkList"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      parameters:
+        -
+          name: "page"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        -
+          name: "page_size"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 50
+            default: 20
+        -
+          name: "channel"
+          in: "query"
+          schema:
+            type: "string"
+            enum:
+              - "galgame"
+              - "rpg"
+        -
+          name: "content_rating"
+          in: "query"
+          schema:
+            type: "string"
+            enum:
+              - "sfw"
+              - "nsfw"
+        -
+          name: "publication_state"
+          in: "query"
+          schema:
+            type: "string"
+            enum:
+              - "draft"
+              - "published"
+              - "taken_down"
+        -
+          name: "q"
+          in: "query"
+          schema:
+            type: "string"
+            maxLength: 100
+    post:
+      operationId: "createWork"
+      security:
+        -
+          adminSession: []
+      responses:
+        201:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWork"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkCreate"
+  /api/admin/works/{id}:
+    parameters:
+      -
+        name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+    get:
+      operationId: "getAdminWork"
+      security:
+        -
+          adminSession: []
+      responses:
+        200:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWork"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+    patch:
+      operationId: "updateWork"
+      security:
+        -
+          adminSession: []
+      responses:
+        200:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminWork"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkPatch"
+    delete:
+      operationId: "deleteWork"
+      security:
+        -
+          adminSession: []
+      responses:
+        204:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+  /api/admin/works/{id}/releases:
+    parameters:
+      -
+        name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+    post:
+      operationId: "createRelease"
+      security:
+        -
+          adminSession: []
+      responses:
+        201:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRelease"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseCreate"
+  /api/admin/releases/{id}:
+    parameters:
+      -
+        name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+    patch:
+      operationId: "updateRelease"
+      security:
+        -
+          adminSession: []
+      responses:
+        200:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminRelease"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleasePatch"
+    delete:
+      operationId: "deleteRelease"
+      security:
+        -
+          adminSession: []
+      responses:
+        204:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+  /api/admin/works/{id}/releases/order:
+    parameters:
+      -
+        name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+    put:
+      operationId: "reorderReleases"
+      security:
+        -
+          adminSession: []
+      responses:
+        204:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
+  /api/admin/releases/{id}/mirrors:
+    parameters:
+      -
+        name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+    post:
+      operationId: "createMirror"
+      security:
+        -
+          adminSession: []
+      responses:
+        201:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMirror"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MirrorCreate"
+  /api/admin/mirrors/{id}:
+    parameters:
+      -
+        name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+    patch:
+      operationId: "updateMirror"
+      security:
+        -
+          adminSession: []
+      responses:
+        200:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMirror"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MirrorPatch"
+    delete:
+      operationId: "deleteMirror"
+      security:
+        -
+          adminSession: []
+      responses:
+        204:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+  /api/admin/releases/{id}/mirrors/order:
+    parameters:
+      -
+        name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "string"
+    put:
+      operationId: "reorderMirrors"
+      security:
+        -
+          adminSession: []
+      responses:
+        204:
+          description: "Successful operation"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        409:
+          $ref: "#/components/responses/Conflict"
+        422:
+          $ref: "#/components/responses/PublishRequirements"
+        500:
+          $ref: "#/components/responses/InternalError"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderRequest"
   /api/admin/works/{id}/media:
     post:
       operationId: uploadWorkMedia
@@ -257,6 +766,15 @@ components:
         maxLength: 64
         pattern: '^[A-Za-z0-9._-]+$'
   responses:
+    Conflict:
+      description: "Identity conflict or last active public mirror"
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     AdminMediaSuccess:
       description: Managed media metadata
       headers:
@@ -344,6 +862,770 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    AdminOfficialLink:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "url"
+        - "source"
+        - "origin"
+      properties:
+        url:
+          type: "string"
+        source:
+          type: "string"
+        label:
+          type: "string"
+        origin:
+          type: "string"
+          enum:
+            - "manual"
+            - "import"
+    WorkCreate:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "title"
+        - "channel"
+        - "content_rating"
+      properties:
+        slug:
+          type: "string"
+          minLength: 1
+        channel:
+          type: "string"
+          enum:
+            - "galgame"
+            - "rpg"
+        title:
+          type: "string"
+          minLength: 1
+        titles:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        aliases:
+          type: "array"
+          items:
+            type: "string"
+        intros:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        release_date:
+          type: "string"
+        companies:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Company"
+        official_links:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminOfficialLink"
+        content_rating:
+          type: "string"
+          enum:
+            - "sfw"
+            - "nsfw"
+    ReleaseCreate:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "display_group"
+        - "resource_role"
+        - "title"
+        - "localization_type"
+        - "platform"
+        - "censorship"
+      properties:
+        display_group:
+          type: "string"
+          enum:
+            - "base"
+            - "patch_tool"
+            - "extra"
+        resource_role:
+          type: "string"
+          enum:
+            - "main"
+            - "dlc"
+            - "patch"
+            - "ost"
+            - "artbook_extra"
+            - "save"
+            - "doc"
+            - "mod"
+            - "tool"
+            - "other"
+        title:
+          type: "string"
+          minLength: 1
+        localization_type:
+          type: "string"
+          enum:
+            - "raw"
+            - "fan_zh"
+            - "official_zh"
+            - "ai_or_mtl"
+            - "none"
+            - "unknown"
+        languages:
+          type: "array"
+          items:
+            type: "string"
+        platform:
+          type: "string"
+          enum:
+            - "pc"
+            - "krkr"
+            - "tyranor"
+            - "ons"
+            - "android"
+            - "psp"
+            - "switch"
+            - "macos"
+            - "linux"
+            - "other"
+            - "none"
+        game_version:
+          type: "string"
+        localization_groups:
+          type: "array"
+          items:
+            type: "string"
+        edition_tags:
+          type: "array"
+          items:
+            type: "string"
+        censorship:
+          type: "string"
+          enum:
+            - "censored"
+            - "uncensored"
+            - "unknown"
+            - "na"
+        notes:
+          type: "string"
+        sort_order:
+          type: "integer"
+          format: "int32"
+    MirrorCreate:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "provider"
+      properties:
+        provider:
+          type: "string"
+          minLength: 1
+        url:
+          type: "string"
+        files:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/DownloadFile"
+        extract_code:
+          type: "string"
+        extract_password:
+          type: "string"
+        file_size_bytes:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        note:
+          type: "string"
+        is_recommended:
+          type: "boolean"
+        sort_order:
+          type: "integer"
+          format: "int32"
+        availability_state:
+          type: "string"
+          enum:
+            - "active"
+            - "broken"
+            - "disabled"
+    OrderRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "ids"
+      properties:
+        ids:
+          type: "array"
+          items:
+            type: "string"
+    AdminWorkSummary:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "slug"
+        - "channel"
+        - "title"
+        - "content_rating"
+        - "publication_state"
+        - "updated_at"
+      properties:
+        id:
+          type: "string"
+        slug:
+          type: "string"
+          minLength: 1
+        channel:
+          type: "string"
+          enum:
+            - "galgame"
+            - "rpg"
+        title:
+          type: "string"
+          minLength: 1
+        release_date:
+          type: "string"
+        content_rating:
+          type: "string"
+          enum:
+            - "sfw"
+            - "nsfw"
+        publication_state:
+          type: "string"
+          enum:
+            - "draft"
+            - "published"
+            - "taken_down"
+        published_at:
+          type: "string"
+          format: "date-time"
+        cover_media_id:
+          type: "string"
+        cover:
+          $ref: "#/components/schemas/PublicMedia"
+        updated_at:
+          type: "string"
+          format: "date-time"
+    AdminWorkList:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "items"
+        - "page"
+        - "page_size"
+        - "total"
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminWorkSummary"
+        page:
+          type: "integer"
+          format: "int64"
+        page_size:
+          type: "integer"
+          format: "int64"
+        total:
+          type: "integer"
+          format: "int64"
+    WorkPatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        slug:
+          type: "string"
+          minLength: 1
+        channel:
+          type: "string"
+          enum:
+            - "galgame"
+            - "rpg"
+        title:
+          type: "string"
+          minLength: 1
+        titles:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        aliases:
+          type: "array"
+          items:
+            type: "string"
+        intros:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        release_date:
+          type: "string"
+          nullable: true
+        companies:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Company"
+        official_links:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminOfficialLink"
+        content_rating:
+          type: "string"
+          enum:
+            - "sfw"
+            - "nsfw"
+        cover_media_id:
+          type: "string"
+          nullable: true
+        unlock_fields:
+          type: "array"
+          items:
+            type: "string"
+    ReleasePatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        display_group:
+          type: "string"
+          enum:
+            - "base"
+            - "patch_tool"
+            - "extra"
+        resource_role:
+          type: "string"
+          enum:
+            - "main"
+            - "dlc"
+            - "patch"
+            - "ost"
+            - "artbook_extra"
+            - "save"
+            - "doc"
+            - "mod"
+            - "tool"
+            - "other"
+        title:
+          type: "string"
+          minLength: 1
+        localization_type:
+          type: "string"
+          enum:
+            - "raw"
+            - "fan_zh"
+            - "official_zh"
+            - "ai_or_mtl"
+            - "none"
+            - "unknown"
+        languages:
+          type: "array"
+          items:
+            type: "string"
+        platform:
+          type: "string"
+          enum:
+            - "pc"
+            - "krkr"
+            - "tyranor"
+            - "ons"
+            - "android"
+            - "psp"
+            - "switch"
+            - "macos"
+            - "linux"
+            - "other"
+            - "none"
+        game_version:
+          type: "string"
+          nullable: true
+        localization_groups:
+          type: "array"
+          items:
+            type: "string"
+        edition_tags:
+          type: "array"
+          items:
+            type: "string"
+        censorship:
+          type: "string"
+          enum:
+            - "censored"
+            - "uncensored"
+            - "unknown"
+            - "na"
+        notes:
+          type: "string"
+          nullable: true
+        sort_order:
+          type: "integer"
+          format: "int32"
+        publication_state:
+          type: "string"
+          enum:
+            - "draft"
+            - "published"
+            - "taken_down"
+        unlock_fields:
+          type: "array"
+          items:
+            type: "string"
+    MirrorPatch:
+      type: "object"
+      additionalProperties: false
+      properties:
+        provider:
+          type: "string"
+          minLength: 1
+          description: Manual mirrors may change provider; imported mirrors retain their source identity and only accept the same normalized value.
+        url:
+          type: "string"
+          nullable: true
+        files:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/DownloadFile"
+        extract_code:
+          type: "string"
+          nullable: true
+        extract_password:
+          type: "string"
+          nullable: true
+        file_size_bytes:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+          nullable: true
+        note:
+          type: "string"
+          nullable: true
+        is_recommended:
+          type: "boolean"
+        sort_order:
+          type: "integer"
+          format: "int32"
+        availability_state:
+          type: "string"
+          enum:
+            - "active"
+            - "broken"
+            - "disabled"
+        unlock_fields:
+          type: "array"
+          items:
+            type: "string"
+    AdminMirror:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "release_id"
+        - "provider"
+        - "files"
+        - "is_recommended"
+        - "sort_order"
+        - "availability_state"
+        - "locked_fields"
+        - "imported"
+        - "created_at"
+        - "updated_at"
+      properties:
+        id:
+          type: "string"
+        release_id:
+          type: "string"
+        provider:
+          type: "string"
+          minLength: 1
+        url:
+          type: "string"
+        files:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/DownloadFile"
+        extract_code:
+          type: "string"
+        extract_password:
+          type: "string"
+        file_size_bytes:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        note:
+          type: "string"
+        is_recommended:
+          type: "boolean"
+        sort_order:
+          type: "integer"
+          format: "int32"
+        availability_state:
+          type: "string"
+          enum:
+            - "active"
+            - "broken"
+            - "disabled"
+        locked_fields:
+          type: "array"
+          items:
+            type: "string"
+        imported:
+          type: "boolean"
+        created_at:
+          type: "string"
+          format: "date-time"
+        updated_at:
+          type: "string"
+          format: "date-time"
+    AdminRelease:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "work_id"
+        - "display_group"
+        - "resource_role"
+        - "title"
+        - "localization_type"
+        - "languages"
+        - "platform"
+        - "localization_groups"
+        - "edition_tags"
+        - "censorship"
+        - "sort_order"
+        - "publication_state"
+        - "locked_fields"
+        - "imported"
+        - "mirrors"
+        - "created_at"
+        - "updated_at"
+      properties:
+        id:
+          type: "string"
+        work_id:
+          type: "string"
+        display_group:
+          type: "string"
+          enum:
+            - "base"
+            - "patch_tool"
+            - "extra"
+        resource_role:
+          type: "string"
+          enum:
+            - "main"
+            - "dlc"
+            - "patch"
+            - "ost"
+            - "artbook_extra"
+            - "save"
+            - "doc"
+            - "mod"
+            - "tool"
+            - "other"
+        title:
+          type: "string"
+          minLength: 1
+        localization_type:
+          type: "string"
+          enum:
+            - "raw"
+            - "fan_zh"
+            - "official_zh"
+            - "ai_or_mtl"
+            - "none"
+            - "unknown"
+        languages:
+          type: "array"
+          items:
+            type: "string"
+        platform:
+          type: "string"
+          enum:
+            - "pc"
+            - "krkr"
+            - "tyranor"
+            - "ons"
+            - "android"
+            - "psp"
+            - "switch"
+            - "macos"
+            - "linux"
+            - "other"
+            - "none"
+        game_version:
+          type: "string"
+        localization_groups:
+          type: "array"
+          items:
+            type: "string"
+        edition_tags:
+          type: "array"
+          items:
+            type: "string"
+        censorship:
+          type: "string"
+          enum:
+            - "censored"
+            - "uncensored"
+            - "unknown"
+            - "na"
+        notes:
+          type: "string"
+        sort_order:
+          type: "integer"
+          format: "int32"
+        publication_state:
+          type: "string"
+          enum:
+            - "draft"
+            - "published"
+            - "taken_down"
+        published_at:
+          type: "string"
+          format: "date-time"
+        locked_fields:
+          type: "array"
+          items:
+            type: "string"
+        imported:
+          type: "boolean"
+        mirrors:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminMirror"
+        created_at:
+          type: "string"
+          format: "date-time"
+        updated_at:
+          type: "string"
+          format: "date-time"
+    AdminExternalRef:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "entity_type"
+        - "entity_id"
+        - "source"
+        - "external_entity_kind"
+        - "external_id"
+        - "origin"
+        - "created_at"
+        - "updated_at"
+      properties:
+        id:
+          type: "string"
+        entity_type:
+          type: "string"
+        entity_id:
+          type: "string"
+        source:
+          type: "string"
+        external_entity_kind:
+          type: "string"
+        external_id:
+          type: "string"
+        origin:
+          type: "string"
+        created_at:
+          type: "string"
+          format: "date-time"
+        updated_at:
+          type: "string"
+          format: "date-time"
+    AdminWork:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "id"
+        - "slug"
+        - "channel"
+        - "title"
+        - "content_rating"
+        - "publication_state"
+        - "updated_at"
+        - "titles"
+        - "aliases"
+        - "intros"
+        - "companies"
+        - "official_links"
+        - "locked_fields"
+        - "field_provenance"
+        - "media"
+        - "releases"
+        - "external_refs"
+        - "created_at"
+      properties:
+        id:
+          type: "string"
+        slug:
+          type: "string"
+          minLength: 1
+        channel:
+          type: "string"
+          enum:
+            - "galgame"
+            - "rpg"
+        title:
+          type: "string"
+          minLength: 1
+        release_date:
+          type: "string"
+        content_rating:
+          type: "string"
+          enum:
+            - "sfw"
+            - "nsfw"
+        publication_state:
+          type: "string"
+          enum:
+            - "draft"
+            - "published"
+            - "taken_down"
+        published_at:
+          type: "string"
+          format: "date-time"
+        cover_media_id:
+          type: "string"
+        cover:
+          $ref: "#/components/schemas/PublicMedia"
+        updated_at:
+          type: "string"
+          format: "date-time"
+        titles:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        aliases:
+          type: "array"
+          items:
+            type: "string"
+        intros:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        companies:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Company"
+        official_links:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminOfficialLink"
+        locked_fields:
+          type: "array"
+          items:
+            type: "string"
+        field_provenance:
+          type: "object"
+          additionalProperties: true
+        media:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminMedia"
+        releases:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminRelease"
+        external_refs:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/AdminExternalRef"
+        created_at:
+          type: "string"
+          format: "date-time"
     MediaRole:
       type: string
       enum: [cover, banner, screenshot, body]

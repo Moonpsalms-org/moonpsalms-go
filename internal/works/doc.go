@@ -12,6 +12,14 @@
 // locks on source columns before deriving dependent release attributes and skip
 // soft-deleted tombstones without reviving them.
 //
+// Admin PATCH uses PatchField to distinguish omission, explicit null, and values.
+// Normalized no-ops do not write timestamps or locks. Changed import-overwritable
+// columns lock; explicit unlocks accept only entity-specific keys. Endpoints are
+// validated and updated as a URL/files pair. Published cover and last-active-
+// mirror guards execute under the work lock and roll back invalid mutations.
+// Once-public entities retain deletion tombstones. Never-public manual rows may
+// be hard-deleted; work object cleanup happens only after a confirmed commit.
+//
 // Media writes also belong to this package and lock the parent work before any
 // asset mutation. Imported sources deduplicate across live rows and tombstones;
 // manual cover selection locks cover_media_id. Published covers cannot be

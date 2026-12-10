@@ -38,7 +38,7 @@ func (s sessionStub) Logout(ctx context.Context, token string) error { return s.
 
 func adminRouter(t *testing.T, s httpapi.SessionService, secure bool, proxies []string, output io.Writer) http.Handler {
 	t.Helper()
-	router, err := httpapi.NewRouter(nil, nil, s, nil, httpapi.RouterOptions{AllowedOrigins: []string{adminOrigin}, SessionCookieSecure: secure, TrustedProxies: proxies}, slog.New(slog.NewJSONHandler(output, nil)))
+	router, err := httpapi.NewRouter(nil, nil, s, nil, nil, httpapi.RouterOptions{AllowedOrigins: []string{adminOrigin}, SessionCookieSecure: secure, TrustedProxies: proxies}, slog.New(slog.NewJSONHandler(output, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestLoginRateLimitAndTrustedProxies(t *testing.T) {
 }
 
 func TestRouterRejectsInvalidTrustedProxy(t *testing.T) {
-	router, err := httpapi.NewRouter(nil, nil, nil, nil, httpapi.RouterOptions{TrustedProxies: []string{"invalid"}}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router, err := httpapi.NewRouter(nil, nil, nil, nil, nil, httpapi.RouterOptions{TrustedProxies: []string{"invalid"}}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	if err == nil || router != nil {
 		t.Fatalf("invalid trusted proxy: got handler=%v err=%v, want nil handler and error", router, err)
 	}

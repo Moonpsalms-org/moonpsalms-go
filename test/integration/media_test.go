@@ -318,7 +318,7 @@ func TestAdminMediaHTTPAndPublishGuard(t *testing.T) {
 	}
 	cookie := &http.Cookie{Name: httpapi.SessionCookieName, Value: session.Token}
 	mediaService := media.NewService(service, objects, nil, slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	router, err := httpapi.NewRouter(pool, service, sessions, mediaService, httpapi.RouterOptions{AllowedOrigins: []string{"https://admin.example.test"}, SessionCookieSecure: true}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router, err := httpapi.NewRouter(pool, service, sessions, mediaService, service, httpapi.RouterOptions{AllowedOrigins: []string{"https://admin.example.test"}, SessionCookieSecure: true}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +361,7 @@ func TestAdminMediaHTTPAndPublishGuard(t *testing.T) {
 	body, contentType = multipartMedia(t, mediaPNG(t), "cover", false)
 	mediaHTTPRequest(t, router, nil, "POST", "/api/admin/works/"+id+"/media", body, contentType, 401)
 	disabled := media.NewService(service, nil, nil, slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	router, err = httpapi.NewRouter(pool, service, sessions, disabled, httpapi.RouterOptions{AllowedOrigins: []string{"https://admin.example.test"}, SessionCookieSecure: true}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router, err = httpapi.NewRouter(pool, service, sessions, disabled, service, httpapi.RouterOptions{AllowedOrigins: []string{"https://admin.example.test"}, SessionCookieSecure: true}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

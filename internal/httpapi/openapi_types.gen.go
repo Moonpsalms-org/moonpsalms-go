@@ -5,7 +5,231 @@ package httpapi
 
 import (
 	"time"
+
+	"github.com/oapi-codegen/nullable"
 )
+
+// Defines values for AdminMirrorAvailabilityState.
+const (
+	AdminMirrorAvailabilityStateActive   AdminMirrorAvailabilityState = "active"
+	AdminMirrorAvailabilityStateBroken   AdminMirrorAvailabilityState = "broken"
+	AdminMirrorAvailabilityStateDisabled AdminMirrorAvailabilityState = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the AdminMirrorAvailabilityState enum.
+func (e AdminMirrorAvailabilityState) Valid() bool {
+	switch e {
+	case AdminMirrorAvailabilityStateActive:
+		return true
+	case AdminMirrorAvailabilityStateBroken:
+		return true
+	case AdminMirrorAvailabilityStateDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminOfficialLinkOrigin.
+const (
+	Import AdminOfficialLinkOrigin = "import"
+	Manual AdminOfficialLinkOrigin = "manual"
+)
+
+// Valid indicates whether the value is a known member of the AdminOfficialLinkOrigin enum.
+func (e AdminOfficialLinkOrigin) Valid() bool {
+	switch e {
+	case Import:
+		return true
+	case Manual:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminReleaseCensorship.
+const (
+	AdminReleaseCensorshipCensored   AdminReleaseCensorship = "censored"
+	AdminReleaseCensorshipNa         AdminReleaseCensorship = "na"
+	AdminReleaseCensorshipUncensored AdminReleaseCensorship = "uncensored"
+	AdminReleaseCensorshipUnknown    AdminReleaseCensorship = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the AdminReleaseCensorship enum.
+func (e AdminReleaseCensorship) Valid() bool {
+	switch e {
+	case AdminReleaseCensorshipCensored:
+		return true
+	case AdminReleaseCensorshipNa:
+		return true
+	case AdminReleaseCensorshipUncensored:
+		return true
+	case AdminReleaseCensorshipUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminReleaseDisplayGroup.
+const (
+	AdminReleaseDisplayGroupBase      AdminReleaseDisplayGroup = "base"
+	AdminReleaseDisplayGroupExtra     AdminReleaseDisplayGroup = "extra"
+	AdminReleaseDisplayGroupPatchTool AdminReleaseDisplayGroup = "patch_tool"
+)
+
+// Valid indicates whether the value is a known member of the AdminReleaseDisplayGroup enum.
+func (e AdminReleaseDisplayGroup) Valid() bool {
+	switch e {
+	case AdminReleaseDisplayGroupBase:
+		return true
+	case AdminReleaseDisplayGroupExtra:
+		return true
+	case AdminReleaseDisplayGroupPatchTool:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminReleaseLocalizationType.
+const (
+	AdminReleaseLocalizationTypeAiOrMtl    AdminReleaseLocalizationType = "ai_or_mtl"
+	AdminReleaseLocalizationTypeFanZh      AdminReleaseLocalizationType = "fan_zh"
+	AdminReleaseLocalizationTypeNone       AdminReleaseLocalizationType = "none"
+	AdminReleaseLocalizationTypeOfficialZh AdminReleaseLocalizationType = "official_zh"
+	AdminReleaseLocalizationTypeRaw        AdminReleaseLocalizationType = "raw"
+	AdminReleaseLocalizationTypeUnknown    AdminReleaseLocalizationType = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the AdminReleaseLocalizationType enum.
+func (e AdminReleaseLocalizationType) Valid() bool {
+	switch e {
+	case AdminReleaseLocalizationTypeAiOrMtl:
+		return true
+	case AdminReleaseLocalizationTypeFanZh:
+		return true
+	case AdminReleaseLocalizationTypeNone:
+		return true
+	case AdminReleaseLocalizationTypeOfficialZh:
+		return true
+	case AdminReleaseLocalizationTypeRaw:
+		return true
+	case AdminReleaseLocalizationTypeUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminReleasePlatform.
+const (
+	AdminReleasePlatformAndroid AdminReleasePlatform = "android"
+	AdminReleasePlatformKrkr    AdminReleasePlatform = "krkr"
+	AdminReleasePlatformLinux   AdminReleasePlatform = "linux"
+	AdminReleasePlatformMacos   AdminReleasePlatform = "macos"
+	AdminReleasePlatformNone    AdminReleasePlatform = "none"
+	AdminReleasePlatformOns     AdminReleasePlatform = "ons"
+	AdminReleasePlatformOther   AdminReleasePlatform = "other"
+	AdminReleasePlatformPc      AdminReleasePlatform = "pc"
+	AdminReleasePlatformPsp     AdminReleasePlatform = "psp"
+	AdminReleasePlatformSwitch  AdminReleasePlatform = "switch"
+	AdminReleasePlatformTyranor AdminReleasePlatform = "tyranor"
+)
+
+// Valid indicates whether the value is a known member of the AdminReleasePlatform enum.
+func (e AdminReleasePlatform) Valid() bool {
+	switch e {
+	case AdminReleasePlatformAndroid:
+		return true
+	case AdminReleasePlatformKrkr:
+		return true
+	case AdminReleasePlatformLinux:
+		return true
+	case AdminReleasePlatformMacos:
+		return true
+	case AdminReleasePlatformNone:
+		return true
+	case AdminReleasePlatformOns:
+		return true
+	case AdminReleasePlatformOther:
+		return true
+	case AdminReleasePlatformPc:
+		return true
+	case AdminReleasePlatformPsp:
+		return true
+	case AdminReleasePlatformSwitch:
+		return true
+	case AdminReleasePlatformTyranor:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminReleasePublicationState.
+const (
+	AdminReleasePublicationStateDraft     AdminReleasePublicationState = "draft"
+	AdminReleasePublicationStatePublished AdminReleasePublicationState = "published"
+	AdminReleasePublicationStateTakenDown AdminReleasePublicationState = "taken_down"
+)
+
+// Valid indicates whether the value is a known member of the AdminReleasePublicationState enum.
+func (e AdminReleasePublicationState) Valid() bool {
+	switch e {
+	case AdminReleasePublicationStateDraft:
+		return true
+	case AdminReleasePublicationStatePublished:
+		return true
+	case AdminReleasePublicationStateTakenDown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminReleaseResourceRole.
+const (
+	AdminReleaseResourceRoleArtbookExtra AdminReleaseResourceRole = "artbook_extra"
+	AdminReleaseResourceRoleDlc          AdminReleaseResourceRole = "dlc"
+	AdminReleaseResourceRoleDoc          AdminReleaseResourceRole = "doc"
+	AdminReleaseResourceRoleMain         AdminReleaseResourceRole = "main"
+	AdminReleaseResourceRoleMod          AdminReleaseResourceRole = "mod"
+	AdminReleaseResourceRoleOst          AdminReleaseResourceRole = "ost"
+	AdminReleaseResourceRoleOther        AdminReleaseResourceRole = "other"
+	AdminReleaseResourceRolePatch        AdminReleaseResourceRole = "patch"
+	AdminReleaseResourceRoleSave         AdminReleaseResourceRole = "save"
+	AdminReleaseResourceRoleTool         AdminReleaseResourceRole = "tool"
+)
+
+// Valid indicates whether the value is a known member of the AdminReleaseResourceRole enum.
+func (e AdminReleaseResourceRole) Valid() bool {
+	switch e {
+	case AdminReleaseResourceRoleArtbookExtra:
+		return true
+	case AdminReleaseResourceRoleDlc:
+		return true
+	case AdminReleaseResourceRoleDoc:
+		return true
+	case AdminReleaseResourceRoleMain:
+		return true
+	case AdminReleaseResourceRoleMod:
+		return true
+	case AdminReleaseResourceRoleOst:
+		return true
+	case AdminReleaseResourceRoleOther:
+		return true
+	case AdminReleaseResourceRolePatch:
+		return true
+	case AdminReleaseResourceRoleSave:
+		return true
+	case AdminReleaseResourceRoleTool:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for AdminUserRole.
 const (
@@ -16,6 +240,120 @@ const (
 func (e AdminUserRole) Valid() bool {
 	switch e {
 	case Admin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminWorkChannel.
+const (
+	AdminWorkChannelGalgame AdminWorkChannel = "galgame"
+	AdminWorkChannelRpg     AdminWorkChannel = "rpg"
+)
+
+// Valid indicates whether the value is a known member of the AdminWorkChannel enum.
+func (e AdminWorkChannel) Valid() bool {
+	switch e {
+	case AdminWorkChannelGalgame:
+		return true
+	case AdminWorkChannelRpg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminWorkContentRating.
+const (
+	AdminWorkContentRatingNsfw AdminWorkContentRating = "nsfw"
+	AdminWorkContentRatingSfw  AdminWorkContentRating = "sfw"
+)
+
+// Valid indicates whether the value is a known member of the AdminWorkContentRating enum.
+func (e AdminWorkContentRating) Valid() bool {
+	switch e {
+	case AdminWorkContentRatingNsfw:
+		return true
+	case AdminWorkContentRatingSfw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminWorkPublicationState.
+const (
+	AdminWorkPublicationStateDraft     AdminWorkPublicationState = "draft"
+	AdminWorkPublicationStatePublished AdminWorkPublicationState = "published"
+	AdminWorkPublicationStateTakenDown AdminWorkPublicationState = "taken_down"
+)
+
+// Valid indicates whether the value is a known member of the AdminWorkPublicationState enum.
+func (e AdminWorkPublicationState) Valid() bool {
+	switch e {
+	case AdminWorkPublicationStateDraft:
+		return true
+	case AdminWorkPublicationStatePublished:
+		return true
+	case AdminWorkPublicationStateTakenDown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminWorkSummaryChannel.
+const (
+	AdminWorkSummaryChannelGalgame AdminWorkSummaryChannel = "galgame"
+	AdminWorkSummaryChannelRpg     AdminWorkSummaryChannel = "rpg"
+)
+
+// Valid indicates whether the value is a known member of the AdminWorkSummaryChannel enum.
+func (e AdminWorkSummaryChannel) Valid() bool {
+	switch e {
+	case AdminWorkSummaryChannelGalgame:
+		return true
+	case AdminWorkSummaryChannelRpg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminWorkSummaryContentRating.
+const (
+	AdminWorkSummaryContentRatingNsfw AdminWorkSummaryContentRating = "nsfw"
+	AdminWorkSummaryContentRatingSfw  AdminWorkSummaryContentRating = "sfw"
+)
+
+// Valid indicates whether the value is a known member of the AdminWorkSummaryContentRating enum.
+func (e AdminWorkSummaryContentRating) Valid() bool {
+	switch e {
+	case AdminWorkSummaryContentRatingNsfw:
+		return true
+	case AdminWorkSummaryContentRatingSfw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminWorkSummaryPublicationState.
+const (
+	AdminWorkSummaryPublicationStateDraft     AdminWorkSummaryPublicationState = "draft"
+	AdminWorkSummaryPublicationStatePublished AdminWorkSummaryPublicationState = "published"
+	AdminWorkSummaryPublicationStateTakenDown AdminWorkSummaryPublicationState = "taken_down"
+)
+
+// Valid indicates whether the value is a known member of the AdminWorkSummaryPublicationState enum.
+func (e AdminWorkSummaryPublicationState) Valid() bool {
+	switch e {
+	case AdminWorkSummaryPublicationStateDraft:
+		return true
+	case AdminWorkSummaryPublicationStatePublished:
+		return true
+	case AdminWorkSummaryPublicationStateTakenDown:
 		return true
 	default:
 		return false
@@ -115,21 +453,537 @@ func (e MediaSafetyLevel) Valid() bool {
 	}
 }
 
+// Defines values for MirrorCreateAvailabilityState.
+const (
+	MirrorCreateAvailabilityStateActive   MirrorCreateAvailabilityState = "active"
+	MirrorCreateAvailabilityStateBroken   MirrorCreateAvailabilityState = "broken"
+	MirrorCreateAvailabilityStateDisabled MirrorCreateAvailabilityState = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the MirrorCreateAvailabilityState enum.
+func (e MirrorCreateAvailabilityState) Valid() bool {
+	switch e {
+	case MirrorCreateAvailabilityStateActive:
+		return true
+	case MirrorCreateAvailabilityStateBroken:
+		return true
+	case MirrorCreateAvailabilityStateDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MirrorPatchAvailabilityState.
+const (
+	MirrorPatchAvailabilityStateActive   MirrorPatchAvailabilityState = "active"
+	MirrorPatchAvailabilityStateBroken   MirrorPatchAvailabilityState = "broken"
+	MirrorPatchAvailabilityStateDisabled MirrorPatchAvailabilityState = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the MirrorPatchAvailabilityState enum.
+func (e MirrorPatchAvailabilityState) Valid() bool {
+	switch e {
+	case MirrorPatchAvailabilityStateActive:
+		return true
+	case MirrorPatchAvailabilityStateBroken:
+		return true
+	case MirrorPatchAvailabilityStateDisabled:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleaseCreateCensorship.
+const (
+	ReleaseCreateCensorshipCensored   ReleaseCreateCensorship = "censored"
+	ReleaseCreateCensorshipNa         ReleaseCreateCensorship = "na"
+	ReleaseCreateCensorshipUncensored ReleaseCreateCensorship = "uncensored"
+	ReleaseCreateCensorshipUnknown    ReleaseCreateCensorship = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ReleaseCreateCensorship enum.
+func (e ReleaseCreateCensorship) Valid() bool {
+	switch e {
+	case ReleaseCreateCensorshipCensored:
+		return true
+	case ReleaseCreateCensorshipNa:
+		return true
+	case ReleaseCreateCensorshipUncensored:
+		return true
+	case ReleaseCreateCensorshipUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleaseCreateDisplayGroup.
+const (
+	ReleaseCreateDisplayGroupBase      ReleaseCreateDisplayGroup = "base"
+	ReleaseCreateDisplayGroupExtra     ReleaseCreateDisplayGroup = "extra"
+	ReleaseCreateDisplayGroupPatchTool ReleaseCreateDisplayGroup = "patch_tool"
+)
+
+// Valid indicates whether the value is a known member of the ReleaseCreateDisplayGroup enum.
+func (e ReleaseCreateDisplayGroup) Valid() bool {
+	switch e {
+	case ReleaseCreateDisplayGroupBase:
+		return true
+	case ReleaseCreateDisplayGroupExtra:
+		return true
+	case ReleaseCreateDisplayGroupPatchTool:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleaseCreateLocalizationType.
+const (
+	ReleaseCreateLocalizationTypeAiOrMtl    ReleaseCreateLocalizationType = "ai_or_mtl"
+	ReleaseCreateLocalizationTypeFanZh      ReleaseCreateLocalizationType = "fan_zh"
+	ReleaseCreateLocalizationTypeNone       ReleaseCreateLocalizationType = "none"
+	ReleaseCreateLocalizationTypeOfficialZh ReleaseCreateLocalizationType = "official_zh"
+	ReleaseCreateLocalizationTypeRaw        ReleaseCreateLocalizationType = "raw"
+	ReleaseCreateLocalizationTypeUnknown    ReleaseCreateLocalizationType = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ReleaseCreateLocalizationType enum.
+func (e ReleaseCreateLocalizationType) Valid() bool {
+	switch e {
+	case ReleaseCreateLocalizationTypeAiOrMtl:
+		return true
+	case ReleaseCreateLocalizationTypeFanZh:
+		return true
+	case ReleaseCreateLocalizationTypeNone:
+		return true
+	case ReleaseCreateLocalizationTypeOfficialZh:
+		return true
+	case ReleaseCreateLocalizationTypeRaw:
+		return true
+	case ReleaseCreateLocalizationTypeUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleaseCreatePlatform.
+const (
+	ReleaseCreatePlatformAndroid ReleaseCreatePlatform = "android"
+	ReleaseCreatePlatformKrkr    ReleaseCreatePlatform = "krkr"
+	ReleaseCreatePlatformLinux   ReleaseCreatePlatform = "linux"
+	ReleaseCreatePlatformMacos   ReleaseCreatePlatform = "macos"
+	ReleaseCreatePlatformNone    ReleaseCreatePlatform = "none"
+	ReleaseCreatePlatformOns     ReleaseCreatePlatform = "ons"
+	ReleaseCreatePlatformOther   ReleaseCreatePlatform = "other"
+	ReleaseCreatePlatformPc      ReleaseCreatePlatform = "pc"
+	ReleaseCreatePlatformPsp     ReleaseCreatePlatform = "psp"
+	ReleaseCreatePlatformSwitch  ReleaseCreatePlatform = "switch"
+	ReleaseCreatePlatformTyranor ReleaseCreatePlatform = "tyranor"
+)
+
+// Valid indicates whether the value is a known member of the ReleaseCreatePlatform enum.
+func (e ReleaseCreatePlatform) Valid() bool {
+	switch e {
+	case ReleaseCreatePlatformAndroid:
+		return true
+	case ReleaseCreatePlatformKrkr:
+		return true
+	case ReleaseCreatePlatformLinux:
+		return true
+	case ReleaseCreatePlatformMacos:
+		return true
+	case ReleaseCreatePlatformNone:
+		return true
+	case ReleaseCreatePlatformOns:
+		return true
+	case ReleaseCreatePlatformOther:
+		return true
+	case ReleaseCreatePlatformPc:
+		return true
+	case ReleaseCreatePlatformPsp:
+		return true
+	case ReleaseCreatePlatformSwitch:
+		return true
+	case ReleaseCreatePlatformTyranor:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleaseCreateResourceRole.
+const (
+	ReleaseCreateResourceRoleArtbookExtra ReleaseCreateResourceRole = "artbook_extra"
+	ReleaseCreateResourceRoleDlc          ReleaseCreateResourceRole = "dlc"
+	ReleaseCreateResourceRoleDoc          ReleaseCreateResourceRole = "doc"
+	ReleaseCreateResourceRoleMain         ReleaseCreateResourceRole = "main"
+	ReleaseCreateResourceRoleMod          ReleaseCreateResourceRole = "mod"
+	ReleaseCreateResourceRoleOst          ReleaseCreateResourceRole = "ost"
+	ReleaseCreateResourceRoleOther        ReleaseCreateResourceRole = "other"
+	ReleaseCreateResourceRolePatch        ReleaseCreateResourceRole = "patch"
+	ReleaseCreateResourceRoleSave         ReleaseCreateResourceRole = "save"
+	ReleaseCreateResourceRoleTool         ReleaseCreateResourceRole = "tool"
+)
+
+// Valid indicates whether the value is a known member of the ReleaseCreateResourceRole enum.
+func (e ReleaseCreateResourceRole) Valid() bool {
+	switch e {
+	case ReleaseCreateResourceRoleArtbookExtra:
+		return true
+	case ReleaseCreateResourceRoleDlc:
+		return true
+	case ReleaseCreateResourceRoleDoc:
+		return true
+	case ReleaseCreateResourceRoleMain:
+		return true
+	case ReleaseCreateResourceRoleMod:
+		return true
+	case ReleaseCreateResourceRoleOst:
+		return true
+	case ReleaseCreateResourceRoleOther:
+		return true
+	case ReleaseCreateResourceRolePatch:
+		return true
+	case ReleaseCreateResourceRoleSave:
+		return true
+	case ReleaseCreateResourceRoleTool:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReleaseGroupDisplayGroup.
 const (
-	Base      ReleaseGroupDisplayGroup = "base"
-	Extra     ReleaseGroupDisplayGroup = "extra"
-	PatchTool ReleaseGroupDisplayGroup = "patch_tool"
+	ReleaseGroupDisplayGroupBase      ReleaseGroupDisplayGroup = "base"
+	ReleaseGroupDisplayGroupExtra     ReleaseGroupDisplayGroup = "extra"
+	ReleaseGroupDisplayGroupPatchTool ReleaseGroupDisplayGroup = "patch_tool"
 )
 
 // Valid indicates whether the value is a known member of the ReleaseGroupDisplayGroup enum.
 func (e ReleaseGroupDisplayGroup) Valid() bool {
 	switch e {
-	case Base:
+	case ReleaseGroupDisplayGroupBase:
 		return true
-	case Extra:
+	case ReleaseGroupDisplayGroupExtra:
 		return true
-	case PatchTool:
+	case ReleaseGroupDisplayGroupPatchTool:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleasePatchCensorship.
+const (
+	ReleasePatchCensorshipCensored   ReleasePatchCensorship = "censored"
+	ReleasePatchCensorshipNa         ReleasePatchCensorship = "na"
+	ReleasePatchCensorshipUncensored ReleasePatchCensorship = "uncensored"
+	ReleasePatchCensorshipUnknown    ReleasePatchCensorship = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ReleasePatchCensorship enum.
+func (e ReleasePatchCensorship) Valid() bool {
+	switch e {
+	case ReleasePatchCensorshipCensored:
+		return true
+	case ReleasePatchCensorshipNa:
+		return true
+	case ReleasePatchCensorshipUncensored:
+		return true
+	case ReleasePatchCensorshipUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleasePatchDisplayGroup.
+const (
+	ReleasePatchDisplayGroupBase      ReleasePatchDisplayGroup = "base"
+	ReleasePatchDisplayGroupExtra     ReleasePatchDisplayGroup = "extra"
+	ReleasePatchDisplayGroupPatchTool ReleasePatchDisplayGroup = "patch_tool"
+)
+
+// Valid indicates whether the value is a known member of the ReleasePatchDisplayGroup enum.
+func (e ReleasePatchDisplayGroup) Valid() bool {
+	switch e {
+	case ReleasePatchDisplayGroupBase:
+		return true
+	case ReleasePatchDisplayGroupExtra:
+		return true
+	case ReleasePatchDisplayGroupPatchTool:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleasePatchLocalizationType.
+const (
+	ReleasePatchLocalizationTypeAiOrMtl    ReleasePatchLocalizationType = "ai_or_mtl"
+	ReleasePatchLocalizationTypeFanZh      ReleasePatchLocalizationType = "fan_zh"
+	ReleasePatchLocalizationTypeNone       ReleasePatchLocalizationType = "none"
+	ReleasePatchLocalizationTypeOfficialZh ReleasePatchLocalizationType = "official_zh"
+	ReleasePatchLocalizationTypeRaw        ReleasePatchLocalizationType = "raw"
+	ReleasePatchLocalizationTypeUnknown    ReleasePatchLocalizationType = "unknown"
+)
+
+// Valid indicates whether the value is a known member of the ReleasePatchLocalizationType enum.
+func (e ReleasePatchLocalizationType) Valid() bool {
+	switch e {
+	case ReleasePatchLocalizationTypeAiOrMtl:
+		return true
+	case ReleasePatchLocalizationTypeFanZh:
+		return true
+	case ReleasePatchLocalizationTypeNone:
+		return true
+	case ReleasePatchLocalizationTypeOfficialZh:
+		return true
+	case ReleasePatchLocalizationTypeRaw:
+		return true
+	case ReleasePatchLocalizationTypeUnknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleasePatchPlatform.
+const (
+	ReleasePatchPlatformAndroid ReleasePatchPlatform = "android"
+	ReleasePatchPlatformKrkr    ReleasePatchPlatform = "krkr"
+	ReleasePatchPlatformLinux   ReleasePatchPlatform = "linux"
+	ReleasePatchPlatformMacos   ReleasePatchPlatform = "macos"
+	ReleasePatchPlatformNone    ReleasePatchPlatform = "none"
+	ReleasePatchPlatformOns     ReleasePatchPlatform = "ons"
+	ReleasePatchPlatformOther   ReleasePatchPlatform = "other"
+	ReleasePatchPlatformPc      ReleasePatchPlatform = "pc"
+	ReleasePatchPlatformPsp     ReleasePatchPlatform = "psp"
+	ReleasePatchPlatformSwitch  ReleasePatchPlatform = "switch"
+	ReleasePatchPlatformTyranor ReleasePatchPlatform = "tyranor"
+)
+
+// Valid indicates whether the value is a known member of the ReleasePatchPlatform enum.
+func (e ReleasePatchPlatform) Valid() bool {
+	switch e {
+	case ReleasePatchPlatformAndroid:
+		return true
+	case ReleasePatchPlatformKrkr:
+		return true
+	case ReleasePatchPlatformLinux:
+		return true
+	case ReleasePatchPlatformMacos:
+		return true
+	case ReleasePatchPlatformNone:
+		return true
+	case ReleasePatchPlatformOns:
+		return true
+	case ReleasePatchPlatformOther:
+		return true
+	case ReleasePatchPlatformPc:
+		return true
+	case ReleasePatchPlatformPsp:
+		return true
+	case ReleasePatchPlatformSwitch:
+		return true
+	case ReleasePatchPlatformTyranor:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleasePatchPublicationState.
+const (
+	ReleasePatchPublicationStateDraft     ReleasePatchPublicationState = "draft"
+	ReleasePatchPublicationStatePublished ReleasePatchPublicationState = "published"
+	ReleasePatchPublicationStateTakenDown ReleasePatchPublicationState = "taken_down"
+)
+
+// Valid indicates whether the value is a known member of the ReleasePatchPublicationState enum.
+func (e ReleasePatchPublicationState) Valid() bool {
+	switch e {
+	case ReleasePatchPublicationStateDraft:
+		return true
+	case ReleasePatchPublicationStatePublished:
+		return true
+	case ReleasePatchPublicationStateTakenDown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReleasePatchResourceRole.
+const (
+	ReleasePatchResourceRoleArtbookExtra ReleasePatchResourceRole = "artbook_extra"
+	ReleasePatchResourceRoleDlc          ReleasePatchResourceRole = "dlc"
+	ReleasePatchResourceRoleDoc          ReleasePatchResourceRole = "doc"
+	ReleasePatchResourceRoleMain         ReleasePatchResourceRole = "main"
+	ReleasePatchResourceRoleMod          ReleasePatchResourceRole = "mod"
+	ReleasePatchResourceRoleOst          ReleasePatchResourceRole = "ost"
+	ReleasePatchResourceRoleOther        ReleasePatchResourceRole = "other"
+	ReleasePatchResourceRolePatch        ReleasePatchResourceRole = "patch"
+	ReleasePatchResourceRoleSave         ReleasePatchResourceRole = "save"
+	ReleasePatchResourceRoleTool         ReleasePatchResourceRole = "tool"
+)
+
+// Valid indicates whether the value is a known member of the ReleasePatchResourceRole enum.
+func (e ReleasePatchResourceRole) Valid() bool {
+	switch e {
+	case ReleasePatchResourceRoleArtbookExtra:
+		return true
+	case ReleasePatchResourceRoleDlc:
+		return true
+	case ReleasePatchResourceRoleDoc:
+		return true
+	case ReleasePatchResourceRoleMain:
+		return true
+	case ReleasePatchResourceRoleMod:
+		return true
+	case ReleasePatchResourceRoleOst:
+		return true
+	case ReleasePatchResourceRoleOther:
+		return true
+	case ReleasePatchResourceRolePatch:
+		return true
+	case ReleasePatchResourceRoleSave:
+		return true
+	case ReleasePatchResourceRoleTool:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkCreateChannel.
+const (
+	WorkCreateChannelGalgame WorkCreateChannel = "galgame"
+	WorkCreateChannelRpg     WorkCreateChannel = "rpg"
+)
+
+// Valid indicates whether the value is a known member of the WorkCreateChannel enum.
+func (e WorkCreateChannel) Valid() bool {
+	switch e {
+	case WorkCreateChannelGalgame:
+		return true
+	case WorkCreateChannelRpg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkCreateContentRating.
+const (
+	WorkCreateContentRatingNsfw WorkCreateContentRating = "nsfw"
+	WorkCreateContentRatingSfw  WorkCreateContentRating = "sfw"
+)
+
+// Valid indicates whether the value is a known member of the WorkCreateContentRating enum.
+func (e WorkCreateContentRating) Valid() bool {
+	switch e {
+	case WorkCreateContentRatingNsfw:
+		return true
+	case WorkCreateContentRatingSfw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkPatchChannel.
+const (
+	WorkPatchChannelGalgame WorkPatchChannel = "galgame"
+	WorkPatchChannelRpg     WorkPatchChannel = "rpg"
+)
+
+// Valid indicates whether the value is a known member of the WorkPatchChannel enum.
+func (e WorkPatchChannel) Valid() bool {
+	switch e {
+	case WorkPatchChannelGalgame:
+		return true
+	case WorkPatchChannelRpg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkPatchContentRating.
+const (
+	WorkPatchContentRatingNsfw WorkPatchContentRating = "nsfw"
+	WorkPatchContentRatingSfw  WorkPatchContentRating = "sfw"
+)
+
+// Valid indicates whether the value is a known member of the WorkPatchContentRating enum.
+func (e WorkPatchContentRating) Valid() bool {
+	switch e {
+	case WorkPatchContentRatingNsfw:
+		return true
+	case WorkPatchContentRatingSfw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAdminWorksParamsChannel.
+const (
+	ListAdminWorksParamsChannelGalgame ListAdminWorksParamsChannel = "galgame"
+	ListAdminWorksParamsChannelRpg     ListAdminWorksParamsChannel = "rpg"
+)
+
+// Valid indicates whether the value is a known member of the ListAdminWorksParamsChannel enum.
+func (e ListAdminWorksParamsChannel) Valid() bool {
+	switch e {
+	case ListAdminWorksParamsChannelGalgame:
+		return true
+	case ListAdminWorksParamsChannelRpg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAdminWorksParamsContentRating.
+const (
+	ListAdminWorksParamsContentRatingNsfw ListAdminWorksParamsContentRating = "nsfw"
+	ListAdminWorksParamsContentRatingSfw  ListAdminWorksParamsContentRating = "sfw"
+)
+
+// Valid indicates whether the value is a known member of the ListAdminWorksParamsContentRating enum.
+func (e ListAdminWorksParamsContentRating) Valid() bool {
+	switch e {
+	case ListAdminWorksParamsContentRatingNsfw:
+		return true
+	case ListAdminWorksParamsContentRatingSfw:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListAdminWorksParamsPublicationState.
+const (
+	ListAdminWorksParamsPublicationStateDraft     ListAdminWorksParamsPublicationState = "draft"
+	ListAdminWorksParamsPublicationStatePublished ListAdminWorksParamsPublicationState = "published"
+	ListAdminWorksParamsPublicationStateTakenDown ListAdminWorksParamsPublicationState = "taken_down"
+)
+
+// Valid indicates whether the value is a known member of the ListAdminWorksParamsPublicationState enum.
+func (e ListAdminWorksParamsPublicationState) Valid() bool {
+	switch e {
+	case ListAdminWorksParamsPublicationStateDraft:
+		return true
+	case ListAdminWorksParamsPublicationStatePublished:
+		return true
+	case ListAdminWorksParamsPublicationStateTakenDown:
 		return true
 	default:
 		return false
@@ -138,16 +992,16 @@ func (e ReleaseGroupDisplayGroup) Valid() bool {
 
 // Defines values for ListPublicWorksParamsChannel.
 const (
-	Galgame ListPublicWorksParamsChannel = "galgame"
-	Rpg     ListPublicWorksParamsChannel = "rpg"
+	ListPublicWorksParamsChannelGalgame ListPublicWorksParamsChannel = "galgame"
+	ListPublicWorksParamsChannelRpg     ListPublicWorksParamsChannel = "rpg"
 )
 
 // Valid indicates whether the value is a known member of the ListPublicWorksParamsChannel enum.
 func (e ListPublicWorksParamsChannel) Valid() bool {
 	switch e {
-	case Galgame:
+	case ListPublicWorksParamsChannelGalgame:
 		return true
-	case Rpg:
+	case ListPublicWorksParamsChannelRpg:
 		return true
 	default:
 		return false
@@ -156,20 +1010,33 @@ func (e ListPublicWorksParamsChannel) Valid() bool {
 
 // Defines values for ListPublicWorksParamsContentRating.
 const (
-	Nsfw ListPublicWorksParamsContentRating = "nsfw"
-	Sfw  ListPublicWorksParamsContentRating = "sfw"
+	ListPublicWorksParamsContentRatingNsfw ListPublicWorksParamsContentRating = "nsfw"
+	ListPublicWorksParamsContentRatingSfw  ListPublicWorksParamsContentRating = "sfw"
 )
 
 // Valid indicates whether the value is a known member of the ListPublicWorksParamsContentRating enum.
 func (e ListPublicWorksParamsContentRating) Valid() bool {
 	switch e {
-	case Nsfw:
+	case ListPublicWorksParamsContentRatingNsfw:
 		return true
-	case Sfw:
+	case ListPublicWorksParamsContentRatingSfw:
 		return true
 	default:
 		return false
 	}
+}
+
+// AdminExternalRef defines model for AdminExternalRef.
+type AdminExternalRef struct {
+	CreatedAt          time.Time `json:"created_at"`
+	EntityId           string    `json:"entity_id"`
+	EntityType         string    `json:"entity_type"`
+	ExternalEntityKind string    `json:"external_entity_kind"`
+	ExternalId         string    `json:"external_id"`
+	Id                 string    `json:"id"`
+	Origin             string    `json:"origin"`
+	Source             string    `json:"source"`
+	UpdatedAt          time.Time `json:"updated_at"`
 }
 
 // AdminMedia defines model for AdminMedia.
@@ -188,6 +1055,83 @@ type AdminMedia struct {
 	WorkId      string           `json:"work_id"`
 }
 
+// AdminMirror defines model for AdminMirror.
+type AdminMirror struct {
+	AvailabilityState AdminMirrorAvailabilityState `json:"availability_state"`
+	CreatedAt         time.Time                    `json:"created_at"`
+	ExtractCode       *string                      `json:"extract_code,omitempty"`
+	ExtractPassword   *string                      `json:"extract_password,omitempty"`
+	FileSizeBytes     *int64                       `json:"file_size_bytes,omitempty"`
+	Files             []DownloadFile               `json:"files"`
+	Id                string                       `json:"id"`
+	Imported          bool                         `json:"imported"`
+	IsRecommended     bool                         `json:"is_recommended"`
+	LockedFields      []string                     `json:"locked_fields"`
+	Note              *string                      `json:"note,omitempty"`
+	Provider          string                       `json:"provider"`
+	ReleaseId         string                       `json:"release_id"`
+	SortOrder         int32                        `json:"sort_order"`
+	UpdatedAt         time.Time                    `json:"updated_at"`
+	Url               *string                      `json:"url,omitempty"`
+}
+
+// AdminMirrorAvailabilityState defines model for AdminMirror.AvailabilityState.
+type AdminMirrorAvailabilityState string
+
+// AdminOfficialLink defines model for AdminOfficialLink.
+type AdminOfficialLink struct {
+	Label  *string                 `json:"label,omitempty"`
+	Origin AdminOfficialLinkOrigin `json:"origin"`
+	Source string                  `json:"source"`
+	Url    string                  `json:"url"`
+}
+
+// AdminOfficialLinkOrigin defines model for AdminOfficialLink.Origin.
+type AdminOfficialLinkOrigin string
+
+// AdminRelease defines model for AdminRelease.
+type AdminRelease struct {
+	Censorship         AdminReleaseCensorship       `json:"censorship"`
+	CreatedAt          time.Time                    `json:"created_at"`
+	DisplayGroup       AdminReleaseDisplayGroup     `json:"display_group"`
+	EditionTags        []string                     `json:"edition_tags"`
+	GameVersion        *string                      `json:"game_version,omitempty"`
+	Id                 string                       `json:"id"`
+	Imported           bool                         `json:"imported"`
+	Languages          []string                     `json:"languages"`
+	LocalizationGroups []string                     `json:"localization_groups"`
+	LocalizationType   AdminReleaseLocalizationType `json:"localization_type"`
+	LockedFields       []string                     `json:"locked_fields"`
+	Mirrors            []AdminMirror                `json:"mirrors"`
+	Notes              *string                      `json:"notes,omitempty"`
+	Platform           AdminReleasePlatform         `json:"platform"`
+	PublicationState   AdminReleasePublicationState `json:"publication_state"`
+	PublishedAt        *time.Time                   `json:"published_at,omitempty"`
+	ResourceRole       AdminReleaseResourceRole     `json:"resource_role"`
+	SortOrder          int32                        `json:"sort_order"`
+	Title              string                       `json:"title"`
+	UpdatedAt          time.Time                    `json:"updated_at"`
+	WorkId             string                       `json:"work_id"`
+}
+
+// AdminReleaseCensorship defines model for AdminRelease.Censorship.
+type AdminReleaseCensorship string
+
+// AdminReleaseDisplayGroup defines model for AdminRelease.DisplayGroup.
+type AdminReleaseDisplayGroup string
+
+// AdminReleaseLocalizationType defines model for AdminRelease.LocalizationType.
+type AdminReleaseLocalizationType string
+
+// AdminReleasePlatform defines model for AdminRelease.Platform.
+type AdminReleasePlatform string
+
+// AdminReleasePublicationState defines model for AdminRelease.PublicationState.
+type AdminReleasePublicationState string
+
+// AdminReleaseResourceRole defines model for AdminRelease.ResourceRole.
+type AdminReleaseResourceRole string
+
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
 	Id       string        `json:"id"`
@@ -197,6 +1141,73 @@ type AdminUser struct {
 
 // AdminUserRole defines model for AdminUser.Role.
 type AdminUserRole string
+
+// AdminWork defines model for AdminWork.
+type AdminWork struct {
+	Aliases          []string                  `json:"aliases"`
+	Channel          AdminWorkChannel          `json:"channel"`
+	Companies        []Company                 `json:"companies"`
+	ContentRating    AdminWorkContentRating    `json:"content_rating"`
+	Cover            *PublicMedia              `json:"cover,omitempty"`
+	CoverMediaId     *string                   `json:"cover_media_id,omitempty"`
+	CreatedAt        time.Time                 `json:"created_at"`
+	ExternalRefs     []AdminExternalRef        `json:"external_refs"`
+	FieldProvenance  map[string]any            `json:"field_provenance"`
+	Id               string                    `json:"id"`
+	Intros           []LocalizedText           `json:"intros"`
+	LockedFields     []string                  `json:"locked_fields"`
+	Media            []AdminMedia              `json:"media"`
+	OfficialLinks    []AdminOfficialLink       `json:"official_links"`
+	PublicationState AdminWorkPublicationState `json:"publication_state"`
+	PublishedAt      *time.Time                `json:"published_at,omitempty"`
+	ReleaseDate      *string                   `json:"release_date,omitempty"`
+	Releases         []AdminRelease            `json:"releases"`
+	Slug             string                    `json:"slug"`
+	Title            string                    `json:"title"`
+	Titles           []LocalizedText           `json:"titles"`
+	UpdatedAt        time.Time                 `json:"updated_at"`
+}
+
+// AdminWorkChannel defines model for AdminWork.Channel.
+type AdminWorkChannel string
+
+// AdminWorkContentRating defines model for AdminWork.ContentRating.
+type AdminWorkContentRating string
+
+// AdminWorkPublicationState defines model for AdminWork.PublicationState.
+type AdminWorkPublicationState string
+
+// AdminWorkList defines model for AdminWorkList.
+type AdminWorkList struct {
+	Items    []AdminWorkSummary `json:"items"`
+	Page     int64              `json:"page"`
+	PageSize int64              `json:"page_size"`
+	Total    int64              `json:"total"`
+}
+
+// AdminWorkSummary defines model for AdminWorkSummary.
+type AdminWorkSummary struct {
+	Channel          AdminWorkSummaryChannel          `json:"channel"`
+	ContentRating    AdminWorkSummaryContentRating    `json:"content_rating"`
+	Cover            *PublicMedia                     `json:"cover,omitempty"`
+	CoverMediaId     *string                          `json:"cover_media_id,omitempty"`
+	Id               string                           `json:"id"`
+	PublicationState AdminWorkSummaryPublicationState `json:"publication_state"`
+	PublishedAt      *time.Time                       `json:"published_at,omitempty"`
+	ReleaseDate      *string                          `json:"release_date,omitempty"`
+	Slug             string                           `json:"slug"`
+	Title            string                           `json:"title"`
+	UpdatedAt        time.Time                        `json:"updated_at"`
+}
+
+// AdminWorkSummaryChannel defines model for AdminWorkSummary.Channel.
+type AdminWorkSummaryChannel string
+
+// AdminWorkSummaryContentRating defines model for AdminWorkSummary.ContentRating.
+type AdminWorkSummaryContentRating string
+
+// AdminWorkSummaryPublicationState defines model for AdminWorkSummary.PublicationState.
+type AdminWorkSummaryPublicationState string
 
 // Company defines model for Company.
 type Company struct {
@@ -273,11 +1284,53 @@ type MediaRole string
 // MediaSafetyLevel defines model for MediaSafetyLevel.
 type MediaSafetyLevel string
 
+// MirrorCreate defines model for MirrorCreate.
+type MirrorCreate struct {
+	AvailabilityState *MirrorCreateAvailabilityState `json:"availability_state,omitempty"`
+	ExtractCode       *string                        `json:"extract_code,omitempty"`
+	ExtractPassword   *string                        `json:"extract_password,omitempty"`
+	FileSizeBytes     *int64                         `json:"file_size_bytes,omitempty"`
+	Files             *[]DownloadFile                `json:"files,omitempty"`
+	IsRecommended     *bool                          `json:"is_recommended,omitempty"`
+	Note              *string                        `json:"note,omitempty"`
+	Provider          string                         `json:"provider"`
+	SortOrder         *int32                         `json:"sort_order,omitempty"`
+	Url               *string                        `json:"url,omitempty"`
+}
+
+// MirrorCreateAvailabilityState defines model for MirrorCreate.AvailabilityState.
+type MirrorCreateAvailabilityState string
+
+// MirrorPatch defines model for MirrorPatch.
+type MirrorPatch struct {
+	AvailabilityState *MirrorPatchAvailabilityState `json:"availability_state,omitempty"`
+	ExtractCode       nullable.Nullable[string]     `json:"extract_code,omitempty"`
+	ExtractPassword   nullable.Nullable[string]     `json:"extract_password,omitempty"`
+	FileSizeBytes     nullable.Nullable[int64]      `json:"file_size_bytes,omitempty"`
+	Files             *[]DownloadFile               `json:"files,omitempty"`
+	IsRecommended     *bool                         `json:"is_recommended,omitempty"`
+	Note              nullable.Nullable[string]     `json:"note,omitempty"`
+
+	// Provider Manual mirrors may change provider; imported mirrors retain their source identity and only accept the same normalized value.
+	Provider     *string                   `json:"provider,omitempty"`
+	SortOrder    *int32                    `json:"sort_order,omitempty"`
+	UnlockFields *[]string                 `json:"unlock_fields,omitempty"`
+	Url          nullable.Nullable[string] `json:"url,omitempty"`
+}
+
+// MirrorPatchAvailabilityState defines model for MirrorPatch.AvailabilityState.
+type MirrorPatchAvailabilityState string
+
 // OfficialLink defines model for OfficialLink.
 type OfficialLink struct {
 	Label  *string `json:"label,omitempty"`
 	Source string  `json:"source"`
 	Url    string  `json:"url"`
+}
+
+// OrderRequest defines model for OrderRequest.
+type OrderRequest struct {
+	Ids []string `json:"ids"`
 }
 
 // PublicMedia defines model for PublicMedia.
@@ -319,6 +1372,37 @@ type PublicRelease struct {
 	Title              string         `json:"title"`
 }
 
+// ReleaseCreate defines model for ReleaseCreate.
+type ReleaseCreate struct {
+	Censorship         ReleaseCreateCensorship       `json:"censorship"`
+	DisplayGroup       ReleaseCreateDisplayGroup     `json:"display_group"`
+	EditionTags        *[]string                     `json:"edition_tags,omitempty"`
+	GameVersion        *string                       `json:"game_version,omitempty"`
+	Languages          *[]string                     `json:"languages,omitempty"`
+	LocalizationGroups *[]string                     `json:"localization_groups,omitempty"`
+	LocalizationType   ReleaseCreateLocalizationType `json:"localization_type"`
+	Notes              *string                       `json:"notes,omitempty"`
+	Platform           ReleaseCreatePlatform         `json:"platform"`
+	ResourceRole       ReleaseCreateResourceRole     `json:"resource_role"`
+	SortOrder          *int32                        `json:"sort_order,omitempty"`
+	Title              string                        `json:"title"`
+}
+
+// ReleaseCreateCensorship defines model for ReleaseCreate.Censorship.
+type ReleaseCreateCensorship string
+
+// ReleaseCreateDisplayGroup defines model for ReleaseCreate.DisplayGroup.
+type ReleaseCreateDisplayGroup string
+
+// ReleaseCreateLocalizationType defines model for ReleaseCreate.LocalizationType.
+type ReleaseCreateLocalizationType string
+
+// ReleaseCreatePlatform defines model for ReleaseCreate.Platform.
+type ReleaseCreatePlatform string
+
+// ReleaseCreateResourceRole defines model for ReleaseCreate.ResourceRole.
+type ReleaseCreateResourceRole string
+
 // ReleaseGroup defines model for ReleaseGroup.
 type ReleaseGroup struct {
 	DisplayGroup ReleaseGroupDisplayGroup `json:"display_group"`
@@ -327,6 +1411,62 @@ type ReleaseGroup struct {
 
 // ReleaseGroupDisplayGroup defines model for ReleaseGroup.DisplayGroup.
 type ReleaseGroupDisplayGroup string
+
+// ReleasePatch defines model for ReleasePatch.
+type ReleasePatch struct {
+	Censorship         *ReleasePatchCensorship       `json:"censorship,omitempty"`
+	DisplayGroup       *ReleasePatchDisplayGroup     `json:"display_group,omitempty"`
+	EditionTags        *[]string                     `json:"edition_tags,omitempty"`
+	GameVersion        nullable.Nullable[string]     `json:"game_version,omitempty"`
+	Languages          *[]string                     `json:"languages,omitempty"`
+	LocalizationGroups *[]string                     `json:"localization_groups,omitempty"`
+	LocalizationType   *ReleasePatchLocalizationType `json:"localization_type,omitempty"`
+	Notes              nullable.Nullable[string]     `json:"notes,omitempty"`
+	Platform           *ReleasePatchPlatform         `json:"platform,omitempty"`
+	PublicationState   *ReleasePatchPublicationState `json:"publication_state,omitempty"`
+	ResourceRole       *ReleasePatchResourceRole     `json:"resource_role,omitempty"`
+	SortOrder          *int32                        `json:"sort_order,omitempty"`
+	Title              *string                       `json:"title,omitempty"`
+	UnlockFields       *[]string                     `json:"unlock_fields,omitempty"`
+}
+
+// ReleasePatchCensorship defines model for ReleasePatch.Censorship.
+type ReleasePatchCensorship string
+
+// ReleasePatchDisplayGroup defines model for ReleasePatch.DisplayGroup.
+type ReleasePatchDisplayGroup string
+
+// ReleasePatchLocalizationType defines model for ReleasePatch.LocalizationType.
+type ReleasePatchLocalizationType string
+
+// ReleasePatchPlatform defines model for ReleasePatch.Platform.
+type ReleasePatchPlatform string
+
+// ReleasePatchPublicationState defines model for ReleasePatch.PublicationState.
+type ReleasePatchPublicationState string
+
+// ReleasePatchResourceRole defines model for ReleasePatch.ResourceRole.
+type ReleasePatchResourceRole string
+
+// WorkCreate defines model for WorkCreate.
+type WorkCreate struct {
+	Aliases       *[]string               `json:"aliases,omitempty"`
+	Channel       WorkCreateChannel       `json:"channel"`
+	Companies     *[]Company              `json:"companies,omitempty"`
+	ContentRating WorkCreateContentRating `json:"content_rating"`
+	Intros        *[]LocalizedText        `json:"intros,omitempty"`
+	OfficialLinks *[]AdminOfficialLink    `json:"official_links,omitempty"`
+	ReleaseDate   *string                 `json:"release_date,omitempty"`
+	Slug          *string                 `json:"slug,omitempty"`
+	Title         string                  `json:"title"`
+	Titles        *[]LocalizedText        `json:"titles,omitempty"`
+}
+
+// WorkCreateChannel defines model for WorkCreate.Channel.
+type WorkCreateChannel string
+
+// WorkCreateContentRating defines model for WorkCreate.ContentRating.
+type WorkCreateContentRating string
 
 // WorkDetail defines model for WorkDetail.
 type WorkDetail struct {
@@ -356,6 +1496,28 @@ type WorkListResponse struct {
 	Total    int64         `json:"total"`
 }
 
+// WorkPatch defines model for WorkPatch.
+type WorkPatch struct {
+	Aliases       *[]string                 `json:"aliases,omitempty"`
+	Channel       *WorkPatchChannel         `json:"channel,omitempty"`
+	Companies     *[]Company                `json:"companies,omitempty"`
+	ContentRating *WorkPatchContentRating   `json:"content_rating,omitempty"`
+	CoverMediaId  nullable.Nullable[string] `json:"cover_media_id,omitempty"`
+	Intros        *[]LocalizedText          `json:"intros,omitempty"`
+	OfficialLinks *[]AdminOfficialLink      `json:"official_links,omitempty"`
+	ReleaseDate   nullable.Nullable[string] `json:"release_date,omitempty"`
+	Slug          *string                   `json:"slug,omitempty"`
+	Title         *string                   `json:"title,omitempty"`
+	Titles        *[]LocalizedText          `json:"titles,omitempty"`
+	UnlockFields  *[]string                 `json:"unlock_fields,omitempty"`
+}
+
+// WorkPatchChannel defines model for WorkPatch.Channel.
+type WorkPatchChannel string
+
+// WorkPatchContentRating defines model for WorkPatch.ContentRating.
+type WorkPatchContentRating string
+
 // WorkSummary defines model for WorkSummary.
 type WorkSummary struct {
 	Channel       string       `json:"channel"`
@@ -370,6 +1532,9 @@ type WorkSummary struct {
 
 // AdminMediaSuccess defines model for AdminMediaSuccess.
 type AdminMediaSuccess = AdminMedia
+
+// Conflict defines model for Conflict.
+type Conflict = ErrorResponse
 
 // Forbidden defines model for Forbidden.
 type Forbidden = ErrorResponse
@@ -394,6 +1559,25 @@ type RateLimited = ErrorResponse
 
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = ErrorResponse
+
+// ListAdminWorksParams defines parameters for ListAdminWorks.
+type ListAdminWorksParams struct {
+	Page             *int                                  `form:"page,omitempty" json:"page,omitempty"`
+	PageSize         *int                                  `form:"page_size,omitempty" json:"page_size,omitempty"`
+	Channel          *ListAdminWorksParamsChannel          `form:"channel,omitempty" json:"channel,omitempty"`
+	ContentRating    *ListAdminWorksParamsContentRating    `form:"content_rating,omitempty" json:"content_rating,omitempty"`
+	PublicationState *ListAdminWorksParamsPublicationState `form:"publication_state,omitempty" json:"publication_state,omitempty"`
+	Q                *string                               `form:"q,omitempty" json:"q,omitempty"`
+}
+
+// ListAdminWorksParamsChannel defines parameters for ListAdminWorks.
+type ListAdminWorksParamsChannel string
+
+// ListAdminWorksParamsContentRating defines parameters for ListAdminWorks.
+type ListAdminWorksParamsContentRating string
+
+// ListAdminWorksParamsPublicationState defines parameters for ListAdminWorks.
+type ListAdminWorksParamsPublicationState string
 
 // UploadWorkMediaMultipartBody defines body for UploadWorkMedia for multipart/form-data ContentType.
 type UploadWorkMediaMultipartBody struct {
@@ -424,8 +1608,32 @@ type ListPublicWorksParamsContentRating string
 // UpdateMediaJSONRequestBody defines body for UpdateMedia for application/json ContentType.
 type UpdateMediaJSONRequestBody = MediaPatch
 
+// UpdateMirrorJSONRequestBody defines body for UpdateMirror for application/json ContentType.
+type UpdateMirrorJSONRequestBody = MirrorPatch
+
+// UpdateReleaseJSONRequestBody defines body for UpdateRelease for application/json ContentType.
+type UpdateReleaseJSONRequestBody = ReleasePatch
+
+// CreateMirrorJSONRequestBody defines body for CreateMirror for application/json ContentType.
+type CreateMirrorJSONRequestBody = MirrorCreate
+
+// ReorderMirrorsJSONRequestBody defines body for ReorderMirrors for application/json ContentType.
+type ReorderMirrorsJSONRequestBody = OrderRequest
+
 // LoginAdminJSONRequestBody defines body for LoginAdmin for application/json ContentType.
 type LoginAdminJSONRequestBody = LoginRequest
 
+// CreateWorkJSONRequestBody defines body for CreateWork for application/json ContentType.
+type CreateWorkJSONRequestBody = WorkCreate
+
+// UpdateWorkJSONRequestBody defines body for UpdateWork for application/json ContentType.
+type UpdateWorkJSONRequestBody = WorkPatch
+
 // UploadWorkMediaMultipartRequestBody defines body for UploadWorkMedia for multipart/form-data ContentType.
 type UploadWorkMediaMultipartRequestBody UploadWorkMediaMultipartBody
+
+// CreateReleaseJSONRequestBody defines body for CreateRelease for application/json ContentType.
+type CreateReleaseJSONRequestBody = ReleaseCreate
+
+// ReorderReleasesJSONRequestBody defines body for ReorderReleases for application/json ContentType.
+type ReorderReleasesJSONRequestBody = OrderRequest

@@ -11,7 +11,16 @@ var (
 	ErrInvalidImport             = errors.New("invalid import aggregate")
 	ErrInvalidMedia              = errors.New("invalid media")
 	ErrPublishRequirementsNotMet = errors.New("publish requirements not met")
+	ErrLastActiveMirror          = errors.New("last active mirror")
+	ErrInvalidRequest            = errors.New("invalid request")
 )
+
+// ValidationError identifies a public input constraint without retaining secrets.
+type ValidationError struct{ Field, Message string }
+
+func (e *ValidationError) Error() string  { return e.Field + ": " + e.Message }
+func (e *ValidationError) Unwrap() error  { return ErrInvalidRequest }
+func invalid(field, message string) error { return &ValidationError{Field: field, Message: message} }
 
 // PublishRequirementsError identifies missing publication prerequisites.
 type PublishRequirementsError struct{ Missing []string }

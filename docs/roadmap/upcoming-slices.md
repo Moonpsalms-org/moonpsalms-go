@@ -28,18 +28,15 @@ flowchart LR
 
 | 待建包 / 文件 | 目标职责 | 边界禁令 |
 | :--- | :--- | :--- |
-| `internal/works` | 后台三态 `PATCH` 编辑与字段加锁/解锁；草稿硬删与曾公开作品软删；发布校验与最后可用分流守卫 | 不引用 `gin`、`net/http` 或 CLI 参数 |
+| `internal/works` | 作品发布校验与下架 | 不引用 `gin`、`net/http` 或 CLI 参数 |
 | `internal/metadata` | 后台按指定 VNDB / Bangumi / NextMoe ID 拉取单条详情辅助填充空白字段 | 不写数据库；不重复实现离线批量搜索与 API 缓存 |
 
 ## 2. `works.Service` 待建业务契约
 
-### 2.1 方法规划与删除策略
+### 2.1 待建作品状态操作
 
-- **作品**：`CreateWork`、`UpdateWork`（三态 `PATCH`：区分未传 / 显式 `null` / 有值，仅将实际变更的导入覆盖列并入 `locked_fields`，并预留单字段解锁能力）、`PublishWork`、`TakeDownWork`、`DeleteWork`。
-  - **删除策略**：曾公开作品（`published_at IS NOT NULL`）仅允许软删；从未公开的草稿（`published_at IS NULL`）允许硬删。
-  - **草稿硬删事务顺序**：锁 `works` 行并确认 `published_at IS NULL` → 读取暂存所属 `media_assets` 的 `storage_key` → 置 `works.cover_media_id = NULL` → 删除该作品及其所属发布项的 `external_source_refs` → 删除 `works`（外键级联删除 `media_assets`、`resource_releases`、`download_mirrors`）；事务提交后 best-effort 删除对象存储文件，失败记录对象键日志供人工清理。
-- **资源发布项**：`CreateRelease`、`UpdateRelease`、`ReorderReleases`、`DeleteRelease`（硬删未公开草稿发布项前须先锁所属 `works` 行并清理其 `external_source_refs`）。
-- **下载分流**：`CreateMirror`、`UpdateMirror`、`ReorderMirrors`、`DeleteMirror`（`url` 与 `files` 共用 `'endpoints'` 锁键）。
+- `PublishWork`：在父作品锁内执行下列发布校验，成功后公开作品。
+- `TakeDownWork`：在父作品锁内将作品置为 `taken_down`，保留首次公开时间和子项状态。
 
 ### 2.2 发布校验（`PublishWork`）
 
@@ -50,40 +47,14 @@ flowchart LR
 
 任一条件不满足时回滚并返回 `ErrPublishRequirementsNotMet`（附结构化 `missing[]` 清单）；通过则置 `publication_state = 'published'` 并写入 `published_at = COALESCE(published_at, NOW())`。
 
-### 2.3 已公开作品完整性与最后可用分流守卫
+## 3. 待建 HTTP API
 
-所有在线写操作、导入与媒体维护统一遵守加锁顺序：**先锁 `works` 行（`FOR UPDATE`），再操作子表**（跨作品批量操作按 `works.id` 升序加锁）。
-
-| 触发操作 | 拦截条件（针对 `works.publication_state = 'published'` 且未软删） | 返回错误与 HTTP 映射 |
-| :--- | :--- | :--- |
-| `UpdateMirror`（改为 `broken` / `disabled`）、`DeleteMirror` | 执行后该作品可用发布项下的 `active` 分流总数变为 0 | `ErrLastActiveMirror` → `409` |
-| `UpdateRelease`（改为 `draft` / `taken_down`）、`DeleteRelease` | 执行后该作品不再存在满足发布前提的可用发布项 | `ErrLastActiveMirror` → `409` |
-| `UpdateWork`（清空必填项或改绑无效封面） | 破坏已公开作品必填基础信息或封面约束 | `ErrPublishRequirementsNotMet` → `422` |
-
-拦截时拒绝变更，要求管理员先补充替代分流/资源或显式调用 `TakeDownWork` 下架作品，绝不静默将公开作品降回草稿。
-
-## 3. HTTP API 路由与错误映射规格
-
-### 3.1 待建端点清单
-
-已落地的健康检查、公开作品查询与管理员会话见[后端架构现状](../architecture.md)。
+已落地的健康检查、公开查询、会话、后台管理与错误映射见[后端架构现状](../architecture.md)。
 
 | 路径 | 用途 | 鉴权 |
 | :--- | :--- | :--- |
-| `GET/POST /api/admin/works`、`GET/PATCH/DELETE /api/admin/works/:id` | 后台作品列表、创建草稿、三态 `PATCH` 更新、删除 | 管理员会话 |
 | `POST /api/admin/works/:id/publish`、`POST /api/admin/works/:id/takedown` | 发布校验并公开、下架 | 管理员会话 |
 | `POST /api/admin/works/:id/metadata-fill` | 按外部 ID 拉取单条元数据建议或填充空白字段 | 管理员会话 |
-| `POST /api/admin/works/:id/releases`、`PATCH/DELETE /api/admin/releases/:id`、`PUT /api/admin/works/:id/releases/order` | 资源发布项 CRUD、状态切换与排序 | 管理员会话 |
-| `POST /api/admin/releases/:id/mirrors`、`PATCH/DELETE /api/admin/mirrors/:id`、`PUT /api/admin/releases/:id/mirrors/order` | 下载分流 CRUD、可用状态切换与排序 | 管理员会话 |
-
-
-### 3.2 集中错误映射（`httpapi/errors.go`）
-
-已落地的错误映射见[HTTP 契约与错误边界](../architecture.md#http-契约与错误边界)。下列映射在对应业务包与错误落地时接入：
-
-| 业务错误 | HTTP 状态码 | 响应要点 |
-| :--- | :--- | :--- |
-| `works.ErrLastActiveMirror` | `409` | 错误码 `last_active_mirror` |
 
 ## 4. 自动发布（`--auto-publish`）规格
 

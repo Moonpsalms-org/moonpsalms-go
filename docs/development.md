@@ -124,6 +124,14 @@ go run ./cmd/server create-admin --username admin
 
 `POST /api/admin/session` 使用 `{username, password}` JSON 登录，成功返回 `{user, expires_at}` 并签发有效期 7 天的 HttpOnly Cookie；`DELETE /api/admin/session` 需携带该 Cookie 与允许的 Origin，成功撤销并返回 204。过期、禁用或被重置的会话返回 401 并清 Cookie，非管理员返回 403；登录每个客户端 IP 每分钟最多 10 次，超限返回 429 与 `Retry-After`，进程重启后限速窗口重置。
 
+### 后台作品与下载管理
+
+后台管理路径与字段定义见 `api/openapi.yaml` 和[后台作品聚合管理](./architecture.md#后台作品聚合管理)。先登录取得 Cookie，所有写请求同时携带允许的 `Origin`；新建作品和发布项均为草稿。后台列表支持 `publication_state`、`channel`、`content_rating`、字面量 `q` 及页码分页，详情返回全部未软删子项的管理状态。
+
+三层 `PATCH` 请求最多 1 MiB：未传字段保留原值，可空文本和封面 ID 用 `null` 清空，数组用 `[]` 清空；非可空字段传 `null` 返回 400。实际改变的导入覆盖列自动加锁，`unlock_fields` 可解除对应实体的合法锁键；同次修改并解锁同一字段返回 400。排序请求为包含全部未软删子项且不重复的 `{ids: [...]}`。已公开作品的最后可用下载不能被停用、下架或删除，返回 `409 last_active_mirror`；清空或改绑无效封面返回 422。
+
+删除从未公开的作品会硬删聚合并在提交后尽力删除全部媒体对象（含墓碑）；曾公开作品仅软删，保留对象与记录。未配置 S3 或对象清理失败时，日志记录对象键供人工核查。
+
 ### 后台媒体联调
 
 媒体上传、更新与软删均携带管理员 Cookie 和允许的 Origin。上传使用 `multipart/form-data`：`file` 必填，`role` 为 `cover` / `banner` / `screenshot` / `body`，可选 `safety_level` 默认 `unrated`，`set_as_cover=true` 仅允许封面角色；服务忽略文件名和上传 MIME，以实际图片识别结果命名对象。文件最大 15 MiB，宽高不超过 10000、总像素不超过 4000 万；支持 JPEG/PNG/GIF 和基于 RIFF 块头校验的 WebP。

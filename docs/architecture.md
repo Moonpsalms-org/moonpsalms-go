@@ -1,7 +1,7 @@
 # 后端架构现状
 
 > 本文档仅记录仓库**当前已落地运行**的 Go 代码拓扑、包依赖护栏、数据库约束意图与离线导入契约。
-> 尚未实现的后台作品编辑、发布与元数据辅助规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
+> 尚未实现的作品发布与元数据辅助规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
 
 Moonpsalms-go 后端采用单一 Go module 下的模块化单体架构（Go + Gin + sqlc + pgx + PostgreSQL），编译为在线服务 `cmd/server` 与离线入库工具 `cmd/importer` 两个独立二进制入口，配合 Node.js 离线暂存管道（见[离线导入暂存管道](./staging-pipeline.md)）运行。
 
@@ -79,11 +79,32 @@ flowchart TD
 
 ### HTTP 契约与错误边界
 
-- `api/openapi.yaml` 是 HTTP 线格式的唯一事实源，描述健康检查与公开作品列表、详情的响应；`just api-generate` 使用固定版本的 `oapi-codegen`，仅向 `internal/httpapi` 生成 DTO，不生成服务端路由。CI 同时检查 OpenAPI 与 sqlc 生成代码零漂移，测试通过 `kin-openapi` 校验实际成功与错误响应。
+- `api/openapi.yaml` 是 HTTP 线格式的唯一事实源，描述健康检查、公开查询、管理员会话及后台作品、资源、分流与媒体管理的请求和响应；`just api-generate` 使用固定版本的 `oapi-codegen`，仅向 `internal/httpapi` 生成 DTO，不生成服务端路由。CI 同时检查 OpenAPI 与 sqlc 生成代码零漂移，测试通过 `kin-openapi` 校验实际成功与错误响应。
 - 最外层请求 ID 中间件仅采纳长度为 1～64 且字符属于 `[A-Za-z0-9._-]` 的 `X-Request-Id`，否则使用标准库安全随机源生成 16 字节并编码为 32 位十六进制 ID。ID 写入响应头与请求上下文，请求日志、panic 日志、错误日志及探活告警均包含 `request_id`。
 - `/healthz` 保持 `200 {"status":"ok"}` 与 `503 {"status":"unavailable"}`；其他错误使用统一模型，必填 `code`、`message`、`request_id`，可选字段级错误 `fields` 与发布缺失项 `missing`。未知路由返回 `404 not_found`，响应开始前的 panic 返回 `500 internal_error`。
-- `httpapi.WriteError` 将包装后的 `works.ErrNotFound` 映射为 `404 not_found`，将 `works.ErrConflict` 映射为 `409 conflict`，将参数校验与 JSON 解码错误映射为 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
+- `httpapi.WriteError` 将包装后的 `works.ErrNotFound` 映射为 `404 not_found`，将 `works.ErrConflict` 映射为 `409 conflict`、`works.ErrLastActiveMirror` 映射为 `409 last_active_mirror`，将参数校验（含 `works.ValidationError`）与 JSON 解码错误映射为带字段说明的 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
 - 严格 JSON 解码由处理器显式指定正数请求体上限，拒绝未知结构体字段与首个 JSON 值后的额外内容；尾随空白也计入总字节数限制，解码错误交由集中错误映射返回 400。
+
+### 后台作品聚合管理
+
+后台作品、资源发布项和下载分流经 `httpapi.AdminCatalog` 调用 `works.Service`，全部要求管理员会话，写方法同时要求允许的 Origin。已提供以下端点；作品发布与下架操作仍见[待建规格](./roadmap/upcoming-slices.md)。
+
+| 端点 | 行为 |
+| :--- | :--- |
+| `GET/POST /api/admin/works`、`GET/PATCH/DELETE /api/admin/works/{id}` | 列表、创建草稿、聚合详情、编辑与删除 |
+| `POST /api/admin/works/{id}/releases`、`PATCH/DELETE /api/admin/releases/{id}` | 资源发布项创建、编辑、状态切换与删除 |
+| `PUT /api/admin/works/{id}/releases/order` | 全量发布项排序 |
+| `POST /api/admin/releases/{id}/mirrors`、`PATCH/DELETE /api/admin/mirrors/{id}` | 下载分流创建、编辑、可用状态切换与删除 |
+| `PUT /api/admin/releases/{id}/mirrors/order` | 全量分流排序 |
+
+- **读取与写锁**：后台列表排除已软删作品，支持状态、频道、内容分级、字面量标题/别名关键词和每页 1～50 项的页码分页，按 `updated_at DESC, id DESC` 排序。列表计数与分页、详情均使用只读 `REPEATABLE READ` 快照；详情包含未软删媒体、全状态未软删发布项及分流、字段锁、字段来源和外部引用。现有作品及子项的全部在线写事务先 `FOR UPDATE` 锁未软删的父作品，再重新读取并操作子表；新建作品直接插入草稿。子项实际变化和排序变化在同一事务推进父作品 `updated_at`。
+- **三态边界**：OpenAPI 的 `nullable.Nullable` 只存在于 `httpapi`，转换为 `works.PatchField[T]` 后进入领域层；请求上限为 1 MiB，拒绝未知字段、额外 JSON 值和非可空字段的 `null`。字段未传保留原值；可空标量 `null` 清为 SQL `NULL`；非空标量、枚举、布尔与数组的 `null` 返回 400；数组 `[]` 合法清空，响应数组统一为 `[]`。必填标题和 slug 的空白值返回 400，可选文本的空白值正规化为 `NULL`，`false` 和 `0` 保留其有效零值语义。
+- **实际变化与字段锁**：正规化后与库内相同的值不写库、不加锁、不推进时间；JSON 数组按解码后的内容比较。仅实际改变的可导入覆盖列加入字段锁（`locked_fields`）；各实体合法锁键由 `works` 定义。`unlock_fields` 只接受对应实体的合法键，仅实际移除锁时写入；同一请求改变并解锁同一字段返回 400。仅解除不存在的锁属于无变化操作。分流的 `url` 与 `files` 共用 `endpoints` 锁：合并后严格校验单链与连续分卷文件清单互斥，并在一条 SQL 中同时写入两列。下载 URL 仅允许无凭据、无片段且不带敏感参数的 HTTP/HTTPS 地址。
+- **分流来源身份**：导入分流（`source_key IS NOT NULL`）以 `(provider, source_key)` 保持稳定导入身份，禁止实际修改 `provider`，返回带 `fields.provider` 说明的 `400 invalid_request`，防止重跑导入绕过原行字段锁或软删墓碑。相同正规化值仍为无变化操作；手工分流（`source_key IS NULL`）允许修改 `provider`。
+- **排序**：`ids` 必须恰好覆盖当前全部未软删子项，每个 UUID 仅出现一次；按传入顺序写入 `sort_order`，顺序相同不刷新子项或父作品时间。
+- **作品删除**：按首次公开时间（`published_at`）判定历史。曾公开作品无论当前状态均仅软删并保留媒体与对象。从未公开作品先锁父行，暂存全部媒体（包含软删墓碑）的对象键，清空封面引用，删除作品及其发布项的外部引用，再依靠外键级联硬删聚合；确认提交成功后才用每个对象独立的 5 秒上下文尽力清理。`works.ObjectDeleter` 仅由入口注入，未配置对象存储或删除失败时记录对象键告警，数据库删除保持提交。
+- **子项删除**：曾公开或具有导入身份的发布项软删保留墓碑；纯手工未公开发布项先清理其外部引用再硬删。导入分流软删，手工分流硬删；导入重跑仍跳过墓碑。发布项首次切为 `published` 时用 `COALESCE` 记录首次公开时间，后续状态切换保留历史。
+- **公开完整性**：已公开作品清空封面或改绑其他作品、已软删媒体时返回 `422 publish_requirements_not_met` 与 `missing: ["cover"]`。下架或删除发布项、停用或删除分流后，若作品不再具有未软删已发布发布项下的未软删 `active` 分流，事务回滚并返回 `409 last_active_mirror`；草稿发布项下的分流不计入可用数。根锁使并发删除或停用同样遵守守卫，要求管理员先补充替代下载或下架作品。
 
 ### 媒体事务与对象补偿
 

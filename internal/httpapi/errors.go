@@ -36,6 +36,7 @@ func (e *InvalidRequestError) Unwrap() error { return e.Err }
 // Call it before writing any response bytes.
 func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 	var invalid *InvalidRequestError
+	var validation *works.ValidationError
 	var limited *RateLimitError
 	var publish *works.PublishRequirementsError
 	switch {
@@ -64,6 +65,15 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 			response.Fields = &invalid.Fields
 		}
 		writeErrorResponse(c, http.StatusBadRequest, response)
+	case errors.Is(err, works.ErrInvalidRequest):
+		response := ErrorResponse{Code: "invalid_request", Message: "invalid request"}
+		if errors.As(err, &validation) {
+			fields := map[string]string{validation.Field: validation.Message}
+			response.Fields = &fields
+		}
+		writeErrorResponse(c, http.StatusBadRequest, response)
+	case errors.Is(err, works.ErrLastActiveMirror):
+		writeErrorResponse(c, http.StatusConflict, ErrorResponse{Code: "last_active_mirror", Message: "last active mirror"})
 	case errors.Is(err, works.ErrConflict):
 		writeErrorResponse(c, http.StatusConflict, ErrorResponse{Code: "conflict", Message: "conflict"})
 	case errors.Is(err, works.ErrNotFound):

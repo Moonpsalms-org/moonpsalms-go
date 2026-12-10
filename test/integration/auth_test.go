@@ -173,7 +173,7 @@ func TestSessionHTTPWithPostgres(t *testing.T) {
 	if err := sessions.UpsertAdmin(t.Context(), "admin", "integration-test-password"); err != nil {
 		t.Fatal(err)
 	}
-	router, err := httpapi.NewRouter(pool, worksService, sessions, nil, httpapi.RouterOptions{AllowedOrigins: []string{"https://admin.example.test"}, SessionCookieSecure: true}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	router, err := httpapi.NewRouter(pool, worksService, sessions, nil, worksService, httpapi.RouterOptions{AllowedOrigins: []string{"https://admin.example.test"}, SessionCookieSecure: true}, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
