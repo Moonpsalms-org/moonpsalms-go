@@ -68,9 +68,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	var s3cfg *config.S3
+	var s3cfg config.S3
 	if o.SyncMedia {
-		s3cfg, err = config.LoadS3(true)
+		s3cfg, err = config.LoadS3()
 		if err != nil {
 			return err
 		}
@@ -96,7 +96,7 @@ func run() error {
 	if o.AutoPublish {
 		options.AutoPublisher = worksService
 	}
-	if s3cfg != nil {
+	if o.SyncMedia {
 		objects := objstore.New(objstore.Options{Endpoint: s3cfg.Endpoint, Region: s3cfg.Region, Bucket: s3cfg.Bucket, AccessKeyID: s3cfg.AccessKeyID, SecretAccessKey: s3cfg.SecretAccessKey, UsePathStyle: s3cfg.UsePathStyle})
 		options.Syncer = media.NewService(worksService, objects, media.NewFetcher(), logger)
 	}

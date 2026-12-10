@@ -75,11 +75,14 @@ func run() error {
 		return nil
 	}
 	httpapi.SetReleaseMode()
-	var objects media.ObjectStore
-	if cfg.S3 != nil {
-		c := cfg.S3
-		objects = objstore.New(objstore.Options{Endpoint: c.Endpoint, Region: c.Region, Bucket: c.Bucket, AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, UsePathStyle: c.UsePathStyle})
-	}
+	objects := objstore.New(objstore.Options{
+		Endpoint:        cfg.S3.Endpoint,
+		Region:          cfg.S3.Region,
+		Bucket:          cfg.S3.Bucket,
+		AccessKeyID:     cfg.S3.AccessKeyID,
+		SecretAccessKey: cfg.S3.SecretAccessKey,
+		UsePathStyle:    cfg.S3.UsePathStyle,
+	})
 	worksService := works.NewServiceWithObjectDeleter(pool, objects, logger)
 	mediaService := media.NewService(worksService, objects, media.NewFetcher(), logger)
 	metadataClient := metadata.NewClient(metadata.Options{

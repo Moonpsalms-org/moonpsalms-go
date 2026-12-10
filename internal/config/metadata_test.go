@@ -13,7 +13,7 @@ func TestOptionalMetadataConfig(t *testing.T) {
 			t.Setenv("SESSION_COOKIE_SECURE", "")
 			t.Setenv("TRUSTED_PROXIES", "")
 			t.Setenv("PUBLIC_MEDIA_BASE_URL", "")
-			clearS3(t)
+			setTestS3(t)
 			for _, key := range []string{"NEXTMOE_API_KEY", "BANGUMI_ACCESS_TOKEN", "VNDB_API_TOKEN", "BANGUMI_USER_AGENT"} {
 				value := " \t "
 				if custom {

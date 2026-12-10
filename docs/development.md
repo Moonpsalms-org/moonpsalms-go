@@ -23,7 +23,7 @@ TRUSTED_PROXIES=
 - **媒体公开地址**：`cmd/server serve` 可选读取 `PUBLIC_MEDIA_BASE_URL`，默认 `/media`，支持 `https://cdn.example.com/media` 等 HTTP/HTTPS URL 或 `/assets` 等站内路径前缀，去除首尾空白及末尾 `/`；不得包含凭据、查询串或片段，非法值会阻止服务启动。公开查询在 HTTP 层逐段转义存储键并拼接媒体 URL，配置此前缀时应确保部署环境已提供对应媒体托管地址。
 - **后台允许源**：`ADMIN_ALLOWED_ORIGINS` 为逗号分隔的 HTTP/HTTPS Origin 列表，默认 `http://localhost:3000,http://127.0.0.1:3000`；每项仅含 `scheme://host[:port]`，不带末尾 `/`、路径、查询串、片段、凭据或通配符。全部后台写请求（含登录、登出）必须携带精确匹配的 `Origin`，测试客户端和命令行调用也需显式提供。
 - **会话 Cookie 与代理**：`SESSION_COOKIE_SECURE` 仅接受 `true`/`false`，默认 `true`；本地纯 HTTP 联调时显式设为 `false`。`TRUSTED_PROXIES` 默认为空，仅接受真实反向代理的 IP/CIDR 列表；未配置时不采纳 `X-Forwarded-For` 等头，登录限速按连接来源 IP 计数，部署在代理后时需配置其实际地址。
-- **对象存储**：`S3_ENDPOINT` 为不含凭据、查询串与片段的 HTTP/HTTPS URL，`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` 均必填，`S3_REGION` 默认 `auto`，`S3_USE_PATH_STYLE` 为 `true`/`false` 且默认 `false`。服务端完全不设置任何 `S3_*` 变量时允许启动，媒体上传返回 503；一旦设置任一变量（包括空值），启动即校验完整配置。Importer 仅在 `--sync-media=true` 时读取并要求 S3 配置，纯数据库导入不受其影响；程序不加载 AWS profile 文件，密钥仅由进程环境注入。
+- **对象存储**：`cmd/server serve` 与 `cmd/importer --sync-media=true` 启动时强制要求完整的对象存储配置：`S3_ENDPOINT` 为不含凭据、查询串与片段的 HTTP/HTTPS URL，`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` 均必填，`S3_REGION` 默认 `auto`，`S3_USE_PATH_STYLE` 为 `true`/`false` 且默认 `false`；缺失或格式非法立即终止启动。`server migrate`、`server create-admin` 与默认纯数据库导入（`--sync-media=false`）仅加载基础配置，无需 S3 变量；程序不加载 AWS profile 文件，密钥仅由进程环境注入。
 - **外部元数据辅助配置**：在线 `serve` 与 Node.js 离线采集可共用 `NEXTMOE_API_KEY`、`BANGUMI_ACCESS_TOKEN`、`VNDB_API_TOKEN` 和 `BANGUMI_USER_AGENT`。在线配置均去除首尾空白，令牌可全部留空，不阻止启动；`BANGUMI_USER_AGENT` 在线默认 `moonpsalms-go/0.1`。客户端按来源设置 Token / Bearer 认证，未配置凭据时以匿名请求尝试，上游权限不足会返回安全的错误；不得打印这些配置或将真实令牌写入日志、命令参数和版本库。
 
 ## 2. 本地 PostgreSQL 连接与迁移
@@ -137,7 +137,7 @@ go run ./cmd/server create-admin --username admin
 
 `POST /api/admin/works/{id}/publish` 与 `POST /api/admin/works/{id}/takedown` 无请求体，均返回当前作品聚合。发布会检查基础信息、有效封面、已发布发布项及其有效分流，缺少任何前提返回 422 和全部有序 `missing` 项；手工发布前须先将相应发布项切为 `published`。下架保留首次公开时间及子项状态；重复发布或下架不刷新时间。两者均须携带管理员 Cookie 与允许的 Origin。
 
-删除从未公开的作品会硬删聚合并在提交后尽力删除全部媒体对象（含墓碑）；曾公开作品仅软删，保留对象与记录。未配置 S3 或对象清理失败时，日志记录对象键供人工核查。
+删除从未公开的作品会硬删聚合并在提交后尽力删除全部媒体对象（含墓碑）；曾公开作品仅软删，保留对象与记录。对象清理失败时，日志记录对象键供人工核查。
 
 ### 后台元数据辅助填空
 

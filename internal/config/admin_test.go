@@ -46,7 +46,7 @@ func TestAdminConfig(t *testing.T) {
 			t.Setenv("ADMIN_ALLOWED_ORIGINS", tt.origins)
 			t.Setenv("SESSION_COOKIE_SECURE", tt.secure)
 			t.Setenv("TRUSTED_PROXIES", tt.proxies)
-			clearS3(t)
+			setTestS3(t)
 			got, err := config.LoadServer()
 			if tt.invalidField != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.invalidField) {
