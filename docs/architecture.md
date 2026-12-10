@@ -1,7 +1,7 @@
 # 后端架构现状
 
 > 本文档仅记录仓库**当前已落地运行**的 Go 代码拓扑、包依赖护栏、数据库约束意图与离线导入契约。
-> 尚未实现的元数据辅助规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
+> MVP 后端全部切片已落地，产品边界与上线验收仍见 [MVP 施工规范](./roadmap/mvp-scope.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
 
 Moonpsalms-go 后端采用单一 Go module 下的模块化单体架构（Go + Gin + sqlc + pgx + PostgreSQL），编译为在线服务 `cmd/server` 与离线入库工具 `cmd/importer` 两个独立二进制入口，配合 Node.js 离线暂存管道（见[离线导入暂存管道](./staging-pipeline.md)）运行。
 
@@ -19,6 +19,7 @@ moonpsalms-go/
 │   ├── auth/             # 单站长密码哈希、账号初始化/重置与 PostgreSQL 会话校验、创建、撤销
 │   ├── media/            # 图片校验、安全抓图、对象上传及补偿；调用 works 媒体事务
 │   ├── objstore/         # 显式配置的 S3 兼容 Put/Delete 适配器
+│   ├── metadata/         # 固定上游单条详情客户端，只生成归一化建议，不访问持久化
 │   ├── importer/         # JSONL v1.0 严格解码、跨语言 canonical SHA-256 校验与流式调度（含 testdata/ 金样）
 │   ├── httpapi/          # Gin HTTP 接入层（公开作品查询、OpenAPI DTO、请求 ID、日志、严格 JSON 解码与错误映射）
 │   ├── store/            # 数据访问层（sqlc 生成代码 + pgxpool 脱敏建连、WithTx 事务封装、goose 迁移执行器）
@@ -42,6 +43,7 @@ flowchart TD
     CmdServer --> Auth["internal/auth"]
     CmdServer --> Media["internal/media"]
     CmdServer --> Objstore["internal/objstore"]
+    CmdServer --> Metadata["internal/metadata"]
 
     CmdImporter["cmd/importer"] --> Importer["internal/importer"]
     CmdImporter --> Works
@@ -55,6 +57,8 @@ flowchart TD
     HTTPAPI --> Works
     HTTPAPI --> Auth
     HTTPAPI --> Media
+    HTTPAPI --> Metadata
+    Metadata --> ExternalAPI["VNDB / Bangumi / NextMoe"]
     Media --> Works
     Media --> Objstore
     Auth --> Store
@@ -75,7 +79,7 @@ flowchart TD
    - `cmd/server` 显式配置请求头读取（5s）、请求体读取（15s）、响应写入（30s）与空闲连接（60s）超时，停机时提供 10s 优雅退出与强制关闭兜底。
    - HTTP 恢复中间件（`internal/httpapi`）对 `http.ErrAbortHandler` 原样重抛交还标准库处理；响应流已开始写出后发生 panic 时仅记录堆栈并中止连接，不拼入残缺 500 JSON。
 
-生产包依赖门禁随 `just test` 运行：单次 `go list` 只检查生产代码的直接与传递依赖，不将测试导入纳入限制。除上述在线入口隔离外，业务层与存储层（`works`、`auth`、`media`、`objstore` 及后续的 `metadata`）禁止传递依赖 Gin 或 `httpapi`；`works`、`store` 禁止直接导入 `net/http`，`httpapi`、`importer` 禁止直接导入 `store`。
+生产包依赖门禁随 `just test` 运行：单次 `go list` 只检查生产代码的直接与传递依赖，不将测试导入纳入限制。除上述在线入口隔离外，业务层与存储层（`works`、`auth`、`media`、`objstore`、`metadata`）禁止传递依赖 Gin 或 `httpapi`；`works`、`store` 禁止直接导入 `net/http`，`httpapi`、`importer` 禁止直接导入 `store`。`metadata` 仅用标准库，额外禁止直接或传递依赖 `store`、`objstore`，归一化建议由 HTTP 层转换后交给 `works` 持久化。
 
 ### HTTP 契约与错误边界
 
@@ -93,6 +97,7 @@ flowchart TD
 | :--- | :--- |
 | `GET/POST /api/admin/works`、`GET/PATCH/DELETE /api/admin/works/{id}` | 列表、创建草稿、聚合详情、编辑与删除 |
 | `POST /api/admin/works/{id}/publish`、`POST /api/admin/works/{id}/takedown` | 完整性校验后发布、保留历史下架 |
+| `POST /api/admin/works/{id}/metadata-fill` | 预览外部建议或填充空白且未锁定的字段 |
 | `POST /api/admin/works/{id}/releases`、`PATCH/DELETE /api/admin/releases/{id}` | 资源发布项创建、编辑、状态切换与删除 |
 | `PUT /api/admin/works/{id}/releases/order` | 全量发布项排序 |
 | `POST /api/admin/releases/{id}/mirrors`、`PATCH/DELETE /api/admin/mirrors/{id}` | 下载分流创建、编辑、可用状态切换与删除 |
@@ -106,6 +111,15 @@ flowchart TD
 - **作品删除**：按首次公开时间（`published_at`）判定历史。曾公开作品无论当前状态均仅软删并保留媒体与对象。从未公开作品先锁父行，暂存全部媒体（包含软删墓碑）的对象键，清空封面引用，删除作品及其发布项的外部引用，再依靠外键级联硬删聚合；确认提交成功后才用每个对象独立的 5 秒上下文尽力清理。`works.ObjectDeleter` 仅由入口注入，未配置对象存储或删除失败时记录对象键告警，数据库删除保持提交。
 - **子项删除**：曾公开或具有导入身份的发布项软删保留墓碑；纯手工未公开发布项先清理其外部引用再硬删。导入分流软删，手工分流硬删；导入重跑仍跳过墓碑。发布项首次切为 `published` 时用 `COALESCE` 记录首次公开时间，后续状态切换保留历史。
 - **公开完整性**：已公开作品清空封面或改绑其他作品、已软删媒体时返回 `422 publish_requirements_not_met` 与 `missing: ["cover"]`。下架或删除发布项、停用或删除分流后，若作品不再具有未软删已发布发布项下的未软删 `active` 分流，事务回滚并返回 `409 last_active_mirror`；草稿发布项下的分流不计入可用数。根锁使并发删除或停用同样遵守守卫，要求管理员先补充替代下载或下架作品。
+
+### 外部元数据辅助填空
+
+- **职责与装配**：`metadata.Client` 仅按指定 ID 拉取一条 VNDB、Bangumi 或 NextMoe 详情，使用标准库，不写数据库或对象存储，不复制离线搜索与 `api_cache`。`cmd/server` 显式构造客户端，经 `httpapi.MetadataFetcher` 注入；HTTP 层先验证 UUID 与请求字段、确认目标作品存在，再拉取建议，网络调用完成后才进入 `works.FillWorkMetadata`，不会持数据库写锁发起外部请求。
+- **固定上游与资源边界**：source 不区分大小写；VNDB ID 仅允许 `v` 加无前导零的正整数，Bangumi 和 NextMoe ID 仅允许无前导零的正整数。默认上游分别为 `https://api.vndb.org`、`https://api.bgm.tv`、`https://api.nextmoe.dev`；基础 URL 覆盖仅为受信任的构造选项，HTTP 请求方不能指定 URL。禁止自动重定向，单次请求默认最多 15 秒并服从调用方取消与截止时间，成功响应体最多 2 MiB。
+- **建议归一化与凭据**：VNDB 标题优先简体中文、日文、主标题和回退标题，简介去除常见 BBCode；Bangumi 优先中文名，仅在上游明确给出 `nsfw` 布尔值时建议分级；NextMoe 排除机器翻译标题，同语言简介优先非机翻。别名去重排序，链接仅保留安全 HTTP/HTTPS 地址并剥离敏感查询参数。三种令牌均为可选配置，空值不阻止服务启动；上游响应中的已配置凭据值在返回建议前脱敏，原始响应体和网络错误详情不进入日志或错误响应。
+- **只填空与字段锁**：按 `title`、`titles`、`aliases`、`intros`、`release_date`、`companies`、`official_links` 的固定顺序评估；主标题仅纯空白时可填，数组仅长度为零时可填，发售日期仅 NULL 或纯空白时可填。字段锁（`locked_fields`）优先于空白判断，已锁定的显式清空字段仍跳过；其余跳过原因依次为已有内容（`present`）和空建议（`empty_suggestion`）。`content_rating` 非空且永不由此路径改写，上游分级仅保留在建议中供管理员通过 PATCH 审阅修改。
+- **预览、应用与来源**：`apply` 默认 false，预览用只读快照返回当前作品和 `candidate_fields`，`filled_fields` 为空。应用在单个事务中先锁未软删父作品，再按当前值重新评估，只填实际候选字段；仅为已填字段写入来源记录（`field_provenance`）字符串，保留其他键，链接标记 `origin: "import"`，绝不增加或移除人工字段锁。没有实际填充时不执行 UPDATE、不刷新 `updated_at`；`applied` 仅在至少一个字段实际落库时为 true，成功应用时 `candidate_fields` 与 `filled_fields` 对齐。
+- **HTTP 与错误**：端点要求管理员会话和允许的 Origin，严格拒绝未知 JSON 字段及非可空字段的 null。非法 UUID、缺失或软删作品返回 404；非法 source / external_id 返回带字段说明的 400。上游 404 或 VNDB 空结果返回 404，上游 429 或未注入客户端返回 `503 service_unavailable`；上游认证失败、网络与协议异常返回安全泛化的 `502 bad_gateway`，不返回上游凭据、原始响应或错误详情。
 
 ### 作品发布与离线自动发布
 

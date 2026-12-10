@@ -19,6 +19,7 @@ import (
 	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
 	"github.com/sayafx/moonpsalms-go/internal/media"
+	"github.com/sayafx/moonpsalms-go/internal/metadata"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
@@ -36,6 +37,11 @@ func TestWriteError(t *testing.T) {
 		clearC     bool
 		logged     bool
 	}{
+		{"metadata rate limited", metadata.ErrRateLimited, http.StatusServiceUnavailable, "service_unavailable", nil, nil, false, "", false, false},
+		{"metadata upstream auth", metadata.ErrUpstreamAuth, http.StatusBadGateway, "bad_gateway", nil, nil, false, "", false, false},
+		{"metadata upstream error", metadata.ErrUpstream, http.StatusBadGateway, "bad_gateway", nil, nil, false, "", false, false},
+		{"metadata invalid input", metadata.ErrInvalidInput, http.StatusBadRequest, "invalid_request", map[string]string{"source": "source or external_id is invalid"}, nil, false, "", false, false},
+		{"metadata not found", metadata.ErrNotFound, http.StatusNotFound, "not_found", nil, nil, false, "", false, false},
 		{"publish requirements with missing", &works.PublishRequirementsError{Missing: []string{"cover"}}, http.StatusUnprocessableEntity, "publish_requirements_not_met", nil, []string{"cover"}, true, "", false, false},
 		{"publish requirements sentinel", works.ErrPublishRequirementsNotMet, http.StatusUnprocessableEntity, "publish_requirements_not_met", nil, []string{}, true, "", false, false},
 		{"media unavailable", media.ErrUnavailable, http.StatusServiceUnavailable, "media_unavailable", nil, nil, false, "", false, false},

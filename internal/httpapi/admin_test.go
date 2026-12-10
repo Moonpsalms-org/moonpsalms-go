@@ -20,26 +20,27 @@ import (
 )
 
 type adminStub struct {
-	listFn       func(context.Context, works.AdminWorkFilter) (works.AdminWorkList, error)
-	getFn        func(context.Context, string) (works.AdminWork, error)
-	createWorkFn func(context.Context, works.WorkInput) (works.AdminWork, error)
-	updateWorkFn func(context.Context, string, works.WorkPatch) (works.AdminWork, error)
-	deleteWorkFn func(context.Context, string) error
-	publishFn    func(context.Context, string) (works.AdminWork, error)
-	takedownFn   func(context.Context, string) (works.AdminWork, error)
-	createRelFn  func(context.Context, string, works.ReleaseInput) (works.AdminRelease, error)
-	updateRelFn  func(context.Context, string, works.ReleasePatch) (works.AdminRelease, error)
-	deleteRelFn  func(context.Context, string) error
-	reorderRelFn func(context.Context, string, []string) error
-	createMirFn  func(context.Context, string, works.MirrorInput) (works.AdminMirror, error)
-	updateMirFn  func(context.Context, string, works.MirrorPatch) (works.AdminMirror, error)
-	deleteMirFn  func(context.Context, string) error
-	reorderMirFn func(context.Context, string, []string) error
-	patch        works.WorkPatch
-	calls        int
-	mirrorPatch  works.MirrorPatch
-	mirrorErr    error
-	releasePatch works.ReleasePatch
+	listFn         func(context.Context, works.AdminWorkFilter) (works.AdminWorkList, error)
+	getFn          func(context.Context, string) (works.AdminWork, error)
+	createWorkFn   func(context.Context, works.WorkInput) (works.AdminWork, error)
+	updateWorkFn   func(context.Context, string, works.WorkPatch) (works.AdminWork, error)
+	deleteWorkFn   func(context.Context, string) error
+	publishFn      func(context.Context, string) (works.AdminWork, error)
+	takedownFn     func(context.Context, string) (works.AdminWork, error)
+	fillMetadataFn func(context.Context, string, works.MetadataFillInput) (works.MetadataFillResult, error)
+	createRelFn    func(context.Context, string, works.ReleaseInput) (works.AdminRelease, error)
+	updateRelFn    func(context.Context, string, works.ReleasePatch) (works.AdminRelease, error)
+	deleteRelFn    func(context.Context, string) error
+	reorderRelFn   func(context.Context, string, []string) error
+	createMirFn    func(context.Context, string, works.MirrorInput) (works.AdminMirror, error)
+	updateMirFn    func(context.Context, string, works.MirrorPatch) (works.AdminMirror, error)
+	deleteMirFn    func(context.Context, string) error
+	reorderMirFn   func(context.Context, string, []string) error
+	patch          works.WorkPatch
+	calls          int
+	mirrorPatch    works.MirrorPatch
+	mirrorErr      error
+	releasePatch   works.ReleasePatch
 }
 
 func (s *adminStub) ListAdminWorks(ctx context.Context, f works.AdminWorkFilter) (works.AdminWorkList, error) {
@@ -97,6 +98,14 @@ func (s *adminStub) TakeDownWork(ctx context.Context, id string) (works.AdminWor
 	work.PublicationState = "taken_down"
 	return work, nil
 }
+func (s *adminStub) FillWorkMetadata(ctx context.Context, id string, in works.MetadataFillInput) (works.MetadataFillResult, error) {
+	s.calls++
+	if s.fillMetadataFn != nil {
+		return s.fillMetadataFn(ctx, id, in)
+	}
+	return works.MetadataFillResult{Suggestion: in.Suggestion, Work: sampleAdminWork()}, nil
+}
+
 func (s *adminStub) CreateRelease(ctx context.Context, workID string, in works.ReleaseInput) (works.AdminRelease, error) {
 	s.calls++
 	if s.createRelFn != nil {

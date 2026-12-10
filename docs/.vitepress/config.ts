@@ -30,10 +30,9 @@ export default defineConfig({
         ]
       },
       {
-        text: 'MVP 路线图与待建规格',
+        text: 'MVP 路线图',
         items: [
-          { text: 'MVP 施工规范', link: '/roadmap/mvp-scope' },
-          { text: '待实现后端切片规格', link: '/roadmap/upcoming-slices' }
+          { text: 'MVP 施工规范', link: '/roadmap/mvp-scope' }
         ]
       },
       {

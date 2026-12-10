@@ -41,6 +41,9 @@ func TestProductionDependencies(t *testing.T) {
 				return path == module+"/"+root || strings.HasPrefix(path, module+"/"+root+"/")
 			}
 			for _, dep := range pkg.Deps {
+				if within(pkg.ImportPath, "internal/metadata") && (within(dep, "internal/store") || within(dep, "internal/objstore")) {
+					t.Errorf("production dependency: %s transitively imports forbidden %s", pkg.ImportPath, dep)
+				}
 				if within(pkg.ImportPath, "cmd/server") && within(dep, "internal/importer") {
 					t.Errorf("production dependency: %s transitively imports forbidden %s", pkg.ImportPath, dep)
 				}

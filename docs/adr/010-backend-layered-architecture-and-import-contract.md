@@ -49,7 +49,7 @@ MVP 后端采用单一 Go module 下的模块化单体分层架构，遵守以�
 
 - [MVP 施工规范](../roadmap/mvp-scope.md)
 - [后端架构现状](../architecture.md)
-- [待实现后端切片规格](../roadmap/upcoming-slices.md)
+- 待实现后端切片规格（全部后端切片已落地并入[后端架构现状](../architecture.md)，原规划页已按治理规则移除）
 - [离线导入暂存管道](../staging-pipeline.md)
 - [ADR-007：使用 Go 和 Gin 构建后端 API](./007-use-go-gin-for-backend-api.md)
 - [ADR-009：使用 sqlc 和 pgx 作为 Go 数据访问层](./009-use-sqlc-pgx-for-data-access.md)

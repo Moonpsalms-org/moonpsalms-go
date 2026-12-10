@@ -1,7 +1,7 @@
 # MVP 施工规范
 
 > **本文件是 MVP 阶段的产品范围与验收依据。**
-> 已落地的后端现状见[后端架构现状](../architecture.md)，待落地的后端接口与服务规格见[待实现后端切片规格](./upcoming-slices.md)；`docs/archive/*` 保留作远期参考，冲突时以本文件为准。
+> 后端全部切片已落地，接口与业务契约见[后端架构现状](../architecture.md)；`docs/archive/*` 保留作远期参考，冲突时以本文件为准。
 
 ## 1. MVP 目标与前提
 
@@ -73,7 +73,7 @@
 | 暂不引入 | **Redis / 消息队列 / 独立搜索引擎** | 等真实遇到性能或异步重试痛点再加 |
 
 **开工前待调研拍板项**：
-- 仓库目录布局、Go 分包/分层方式、数据库迁移（`goose`）与动态筛选写法（`sqlc.narg()`）：已落地核心骨架，详见[后端架构现状](../architecture.md)、[待实现后端切片规格](./upcoming-slices.md)与 [ADR-010](../adr/010-backend-layered-architecture-and-import-contract.md)。
+- 仓库目录布局、Go 分包/分层方式、数据库迁移（`goose`）与动态筛选写法（`sqlc.narg()`）：后端全部切片已落地，详见[后端架构现状](../architecture.md)与 [ADR-010](../adr/010-backend-layered-architecture-and-import-contract.md)。
 - 前端目录组织、前后端接口契约同步方式与 UI 组件方案。
 
 **顺手守住 3 条工程底线**（不花大时间，但能省掉大麻烦）：

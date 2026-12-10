@@ -14,6 +14,10 @@
 // here and become transport-independent works.PatchField values. Non-nullable
 // request properties reject null before decoding pointers. Explicit DTO mapping
 // exposes management state without coupling domain models to JSON responses.
+// Metadata enrichment validates input and work existence before fetching a
+// suggestion, then invokes works to preview or fill unlocked blanks. It never
+// holds a work transaction during external HTTP I/O; upstream errors are safely
+// classified before entering public error mapping.
 //
 // NewRouter installs RequestID before RequestLog and Recover. Request IDs are
 // available through RequestIDFromContext for downstream correlation. Handlers

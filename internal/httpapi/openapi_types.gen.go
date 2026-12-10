@@ -453,6 +453,48 @@ func (e MediaSafetyLevel) Valid() bool {
 	}
 }
 
+// Defines values for MetadataFieldSkipReason.
+const (
+	EmptySuggestion MetadataFieldSkipReason = "empty_suggestion"
+	Locked          MetadataFieldSkipReason = "locked"
+	Present         MetadataFieldSkipReason = "present"
+)
+
+// Valid indicates whether the value is a known member of the MetadataFieldSkipReason enum.
+func (e MetadataFieldSkipReason) Valid() bool {
+	switch e {
+	case EmptySuggestion:
+		return true
+	case Locked:
+		return true
+	case Present:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MetadataSuggestionContentRating.
+const (
+	MetadataSuggestionContentRatingEmpty MetadataSuggestionContentRating = ""
+	MetadataSuggestionContentRatingNsfw  MetadataSuggestionContentRating = "nsfw"
+	MetadataSuggestionContentRatingSfw   MetadataSuggestionContentRating = "sfw"
+)
+
+// Valid indicates whether the value is a known member of the MetadataSuggestionContentRating enum.
+func (e MetadataSuggestionContentRating) Valid() bool {
+	switch e {
+	case MetadataSuggestionContentRatingEmpty:
+		return true
+	case MetadataSuggestionContentRatingNsfw:
+		return true
+	case MetadataSuggestionContentRatingSfw:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for MirrorCreateAvailabilityState.
 const (
 	MirrorCreateAvailabilityStateActive   MirrorCreateAvailabilityState = "active"
@@ -1163,9 +1205,11 @@ type AdminWork struct {
 	ReleaseDate      *string                   `json:"release_date,omitempty"`
 	Releases         []AdminRelease            `json:"releases"`
 	Slug             string                    `json:"slug"`
-	Title            string                    `json:"title"`
-	Titles           []LocalizedText           `json:"titles"`
-	UpdatedAt        time.Time                 `json:"updated_at"`
+
+	// Title May be blank in existing records awaiting metadata fill.
+	Title     string          `json:"title"`
+	Titles    []LocalizedText `json:"titles"`
+	UpdatedAt time.Time       `json:"updated_at"`
 }
 
 // AdminWorkChannel defines model for AdminWork.Channel.
@@ -1283,6 +1327,54 @@ type MediaRole string
 
 // MediaSafetyLevel defines model for MediaSafetyLevel.
 type MediaSafetyLevel string
+
+// MetadataFieldSkip defines model for MetadataFieldSkip.
+type MetadataFieldSkip struct {
+	Field  string                  `json:"field"`
+	Reason MetadataFieldSkipReason `json:"reason"`
+}
+
+// MetadataFieldSkipReason defines model for MetadataFieldSkip.Reason.
+type MetadataFieldSkipReason string
+
+// MetadataFillRequest defines model for MetadataFillRequest.
+type MetadataFillRequest struct {
+	Apply *bool `json:"apply,omitempty"`
+
+	// ExternalId VNDB: v followed by positive digits; other sources: positive digits
+	ExternalId string `json:"external_id"`
+
+	// Source VNDB, Bangumi or NextMoe; case insensitive
+	Source string `json:"source"`
+}
+
+// MetadataFillResponse defines model for MetadataFillResponse.
+type MetadataFillResponse struct {
+	// Applied True only when at least one field was actually written
+	Applied         bool                `json:"applied"`
+	CandidateFields []string            `json:"candidate_fields"`
+	FilledFields    []string            `json:"filled_fields"`
+	SkippedFields   []MetadataFieldSkip `json:"skipped_fields"`
+	Suggestion      MetadataSuggestion  `json:"suggestion"`
+	Work            AdminWork           `json:"work"`
+}
+
+// MetadataSuggestion defines model for MetadataSuggestion.
+type MetadataSuggestion struct {
+	Aliases   []string  `json:"aliases"`
+	Companies []Company `json:"companies"`
+
+	// ContentRating Review only; never written by metadata fill
+	ContentRating MetadataSuggestionContentRating `json:"content_rating"`
+	Intros        []LocalizedText                 `json:"intros"`
+	OfficialLinks []OfficialLink                  `json:"official_links"`
+	ReleaseDate   *string                         `json:"release_date,omitempty"`
+	Title         string                          `json:"title"`
+	Titles        []LocalizedText                 `json:"titles"`
+}
+
+// MetadataSuggestionContentRating Review only; never written by metadata fill
+type MetadataSuggestionContentRating string
 
 // MirrorCreate defines model for MirrorCreate.
 type MirrorCreate struct {
@@ -1533,6 +1625,9 @@ type WorkSummary struct {
 // AdminMediaSuccess defines model for AdminMediaSuccess.
 type AdminMediaSuccess = AdminMedia
 
+// BadGateway defines model for BadGateway.
+type BadGateway = ErrorResponse
+
 // Conflict defines model for Conflict.
 type Conflict = ErrorResponse
 
@@ -1556,6 +1651,9 @@ type PublishRequirements = ErrorResponse
 
 // RateLimited defines model for RateLimited.
 type RateLimited = ErrorResponse
+
+// ServiceUnavailable defines model for ServiceUnavailable.
+type ServiceUnavailable = ErrorResponse
 
 // Unauthenticated defines model for Unauthenticated.
 type Unauthenticated = ErrorResponse
@@ -1631,6 +1729,9 @@ type UpdateWorkJSONRequestBody = WorkPatch
 
 // UploadWorkMediaMultipartRequestBody defines body for UploadWorkMedia for multipart/form-data ContentType.
 type UploadWorkMediaMultipartRequestBody UploadWorkMediaMultipartBody
+
+// FillWorkMetadataJSONRequestBody defines body for FillWorkMetadata for application/json ContentType.
+type FillWorkMetadataJSONRequestBody = MetadataFillRequest
 
 // CreateReleaseJSONRequestBody defines body for CreateRelease for application/json ContentType.
 type CreateReleaseJSONRequestBody = ReleaseCreate

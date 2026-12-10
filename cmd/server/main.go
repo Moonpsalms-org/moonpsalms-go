@@ -15,6 +15,7 @@ import (
 	"github.com/sayafx/moonpsalms-go/internal/config"
 	"github.com/sayafx/moonpsalms-go/internal/httpapi"
 	"github.com/sayafx/moonpsalms-go/internal/media"
+	"github.com/sayafx/moonpsalms-go/internal/metadata"
 	"github.com/sayafx/moonpsalms-go/internal/objstore"
 	"github.com/sayafx/moonpsalms-go/internal/store"
 	"github.com/sayafx/moonpsalms-go/internal/works"
@@ -81,11 +82,18 @@ func run() error {
 	}
 	worksService := works.NewServiceWithObjectDeleter(pool, objects, logger)
 	mediaService := media.NewService(worksService, objects, media.NewFetcher(), logger)
+	metadataClient := metadata.NewClient(metadata.Options{
+		NextMoeAPIKey:      cfg.Metadata.NextMoeAPIKey,
+		BangumiAccessToken: cfg.Metadata.BangumiAccessToken,
+		BangumiUserAgent:   cfg.Metadata.BangumiUserAgent,
+		VNDBAPIToken:       cfg.Metadata.VNDBAPIToken,
+	})
 	handler, err := httpapi.NewRouter(pool, worksService, auth.NewService(pool), mediaService, worksService, httpapi.RouterOptions{
 		PublicMediaBaseURL:  cfg.PublicMediaBaseURL,
 		AllowedOrigins:      cfg.AdminAllowedOrigins,
 		SessionCookieSecure: cfg.SessionCookieSecure,
 		TrustedProxies:      cfg.TrustedProxies,
+		MetadataFetcher:     metadataClient,
 	}, logger)
 	if err != nil {
 		return err

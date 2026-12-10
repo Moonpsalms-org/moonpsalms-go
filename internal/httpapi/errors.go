@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/sayafx/moonpsalms-go/internal/auth"
 	"github.com/sayafx/moonpsalms-go/internal/media"
+	"github.com/sayafx/moonpsalms-go/internal/metadata"
 	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
@@ -40,6 +41,13 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 	var limited *RateLimitError
 	var publish *works.PublishRequirementsError
 	switch {
+	case errors.Is(err, metadata.ErrRateLimited):
+		writeErrorResponse(c, http.StatusServiceUnavailable, ErrorResponse{Code: "service_unavailable", Message: "metadata service is temporarily unavailable"})
+	case errors.Is(err, metadata.ErrUpstreamAuth) || errors.Is(err, metadata.ErrUpstream):
+		writeErrorResponse(c, http.StatusBadGateway, ErrorResponse{Code: "bad_gateway", Message: "metadata upstream is unavailable"})
+	case errors.Is(err, metadata.ErrInvalidInput):
+		fields := map[string]string{"source": "source or external_id is invalid"}
+		writeErrorResponse(c, http.StatusBadRequest, ErrorResponse{Code: "invalid_request", Message: "invalid request", Fields: &fields})
 	case errors.Is(err, works.ErrPublishRequirementsNotMet):
 		missing := []string{}
 		if errors.As(err, &publish) {
@@ -76,7 +84,7 @@ func WriteError(c *gin.Context, logger *slog.Logger, err error) {
 		writeErrorResponse(c, http.StatusConflict, ErrorResponse{Code: "last_active_mirror", Message: "last active mirror"})
 	case errors.Is(err, works.ErrConflict):
 		writeErrorResponse(c, http.StatusConflict, ErrorResponse{Code: "conflict", Message: "conflict"})
-	case errors.Is(err, works.ErrNotFound):
+	case errors.Is(err, works.ErrNotFound) || errors.Is(err, metadata.ErrNotFound):
 		writeErrorResponse(c, http.StatusNotFound, ErrorResponse{Code: "not_found", Message: "not found"})
 	default:
 		logger.ErrorContext(c.Request.Context(), "http request failed", "request_id", RequestIDFromContext(c.Request.Context()), "err", err)

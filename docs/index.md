@@ -12,12 +12,11 @@ Moonpsalms-go 是面向二次元游戏内容的资源分享站（Go + Gin + sqlc
 - [本地开发与测试指南](./development.md)：`.env` 配置、PostgreSQL 迁移、样本导入、双层测试体系（纯单测与隔离 schema 集成测试）及文档构建命令。
 - [离线导入暂存管道](./staging-pipeline.md)：本地 `moonpsalms_staging` 4 表结构、多源采集审核护栏与版本化 JSONL v1.0 导出契约。
 
-## 2. MVP 路线图与待建规格（To-Be，随切片完工向现状收敛）
+## 2. MVP 路线图
 
-记录 MVP 阶段的目标边界与尚未编码的模块设计；某个切片落地合并后，其实际结构迁入[后端架构现状](./architecture.md)并从待建规格中移除：
+记录 MVP 的产品边界、技术约束与上线验收标准；后端全部切片已落地，其实际结构与业务契约统一维护于[后端架构现状](./architecture.md)：
 
 - [MVP 施工规范](./roadmap/mvp-scope.md)：MVP 范围纪律、5 条核心架构护栏、技术栈与上线验收清单。
-- [待实现后端切片规格](./roadmap/upcoming-slices.md)：待开发的在线查询/后台三态 `PATCH`、`auth` 会话鉴权、`media` 对象存储上传与转存、发布校验与最后可用分流守卫。
 
 ## 3. 架构决策记录（ADR，冻结历史）
 

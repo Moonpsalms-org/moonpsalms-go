@@ -27,6 +27,11 @@
 // takedown preserves first-publication history and child states; repeated state
 // transitions preserve timestamps.
 //
+// Metadata fill evaluates blank, unlocked fields in a fixed order. Preview is
+// read-only; apply rechecks the latest row under the parent lock. Only actual
+// fills update provenance and time; manual locks and content_rating never change.
+// The caller completes external metadata requests before entering this package.
+//
 // Media writes also belong to this package and lock the parent work before any
 // asset mutation. Imported sources deduplicate across live rows and tombstones;
 // manual cover selection locks cover_media_id. Published covers cannot be

@@ -25,6 +25,7 @@ type AdminCatalog interface {
 	DeleteWork(context.Context, string) error
 	PublishWork(context.Context, string) (works.AdminWork, error)
 	TakeDownWork(context.Context, string) (works.AdminWork, error)
+	FillWorkMetadata(context.Context, string, works.MetadataFillInput) (works.MetadataFillResult, error)
 	CreateRelease(context.Context, string, works.ReleaseInput) (works.AdminRelease, error)
 	UpdateRelease(context.Context, string, works.ReleasePatch) (works.AdminRelease, error)
 	DeleteRelease(context.Context, string) error

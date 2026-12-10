@@ -3,6 +3,50 @@ info:
   title: Moonpsalms API
   version: 0.1.0
 paths:
+  /api/admin/works/{id}/metadata-fill:
+    post:
+      operationId: "fillWorkMetadata"
+      summary: "Preview or apply metadata suggestions to blank unlocked fields"
+      security:
+        -
+          adminSession: []
+      parameters:
+        -
+          name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetadataFillRequest"
+      responses:
+        200:
+          description: "Current work, normalized suggestion and fixed-order fill plan"
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetadataFillResponse"
+        400:
+          $ref: "#/components/responses/InvalidRequest"
+        401:
+          $ref: "#/components/responses/Unauthenticated"
+        403:
+          $ref: "#/components/responses/Forbidden"
+        404:
+          $ref: "#/components/responses/NotFound"
+        500:
+          $ref: "#/components/responses/InternalError"
+        502:
+          $ref: "#/components/responses/BadGateway"
+        503:
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/admin/works/{id}/publish:
     post:
       operationId: publishWork
@@ -831,6 +875,24 @@ components:
         maxLength: 64
         pattern: '^[A-Za-z0-9._-]+$'
   responses:
+    BadGateway:
+      description: "Metadata upstream failed or rejected credentials"
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ServiceUnavailable:
+      description: "Metadata fetcher unavailable or upstream rate limited"
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     Conflict:
       description: "Identity conflict or last active public mirror"
       headers:
@@ -927,6 +989,111 @@ components:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
   schemas:
+    MetadataFillRequest:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "source"
+        - "external_id"
+      properties:
+        source:
+          type: "string"
+          description: "VNDB, Bangumi or NextMoe; case insensitive"
+        external_id:
+          type: "string"
+          minLength: 1
+          description: "VNDB: v followed by positive digits; other sources: positive digits"
+        apply:
+          type: "boolean"
+          default: false
+    MetadataSuggestion:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "title"
+        - "titles"
+        - "aliases"
+        - "intros"
+        - "companies"
+        - "official_links"
+        - "content_rating"
+      properties:
+        title:
+          type: "string"
+        titles:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        aliases:
+          type: "array"
+          items:
+            type: "string"
+        intros:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/LocalizedText"
+        release_date:
+          type: "string"
+        companies:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/Company"
+        official_links:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/OfficialLink"
+        content_rating:
+          type: "string"
+          enum:
+            - ""
+            - "sfw"
+            - "nsfw"
+          description: "Review only; never written by metadata fill"
+    MetadataFieldSkip:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "field"
+        - "reason"
+      properties:
+        field:
+          type: "string"
+        reason:
+          type: "string"
+          enum:
+            - "locked"
+            - "present"
+            - "empty_suggestion"
+    MetadataFillResponse:
+      type: "object"
+      additionalProperties: false
+      required:
+        - "applied"
+        - "filled_fields"
+        - "candidate_fields"
+        - "skipped_fields"
+        - "suggestion"
+        - "work"
+      properties:
+        applied:
+          type: "boolean"
+          description: "True only when at least one field was actually written"
+        filled_fields:
+          type: "array"
+          items:
+            type: "string"
+        candidate_fields:
+          type: "array"
+          items:
+            type: "string"
+        skipped_fields:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/MetadataFieldSkip"
+        suggestion:
+          $ref: "#/components/schemas/MetadataSuggestion"
+        work:
+          $ref: "#/components/schemas/AdminWork"
     AdminOfficialLink:
       type: "object"
       additionalProperties: false
@@ -1625,7 +1792,7 @@ components:
             - "rpg"
         title:
           type: "string"
-          minLength: 1
+          description: May be blank in existing records awaiting metadata fill.
         release_date:
           type: "string"
         content_rating:

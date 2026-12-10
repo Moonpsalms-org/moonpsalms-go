@@ -53,6 +53,7 @@ type RouterOptions struct {
 	AllowedOrigins      []string
 	SessionCookieSecure bool
 	TrustedProxies      []string
+	MetadataFetcher     MetadataFetcher
 }
 
 // SetReleaseMode configures Gin before constructing any production handlers.
@@ -73,6 +74,7 @@ func NewRouter(pinger Pinger, catalog WorkCatalog, sessions SessionService, medi
 	registerSessions(router, sessions, logger)
 	registerMedia(router, mediaService, sessions, options.PublicMediaBaseURL, logger)
 	registerAdmin(router, adminService, sessions, options.PublicMediaBaseURL, logger)
+	registerMetadata(router, adminService, options.MetadataFetcher, sessions, options.PublicMediaBaseURL, logger)
 	router.NoRoute(func(c *gin.Context) {
 		writeErrorResponse(c, http.StatusNotFound, ErrorResponse{Code: "not_found", Message: "not found"})
 	})

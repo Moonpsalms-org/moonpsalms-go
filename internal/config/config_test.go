@@ -25,10 +25,14 @@ func TestLoadServer(t *testing.T) {
 		{name: "missing database", unsetDatabase: true, wantErr: true},
 		{name: "empty database", wantErr: true},
 		{name: "whitespace database", databaseURL: " \t\n", wantErr: true},
-		{name: "defaults", databaseURL: exampleURL, want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "info"}, HTTPAddr: ":8080", PublicMediaBaseURL: "/media", SessionCookieSecure: true, AdminAllowedOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"}}},
-		{name: "custom values", databaseURL: exampleURL, httpAddr: "127.0.0.1:9090", logLevel: "debug", want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "debug"}, HTTPAddr: "127.0.0.1:9090", PublicMediaBaseURL: "/media", SessionCookieSecure: true, AdminAllowedOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"}}},
+		{name: "defaults", databaseURL: exampleURL, want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "info"}, HTTPAddr: ":8080", PublicMediaBaseURL: "/media", Metadata: config.Metadata{BangumiUserAgent: "moonpsalms-go/0.1"}, SessionCookieSecure: true, AdminAllowedOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"}}},
+		{name: "custom values", databaseURL: exampleURL, httpAddr: "127.0.0.1:9090", logLevel: "debug", want: config.Server{Base: config.Base{DatabaseURL: exampleURL, LogLevel: "debug"}, HTTPAddr: "127.0.0.1:9090", PublicMediaBaseURL: "/media", Metadata: config.Metadata{BangumiUserAgent: "moonpsalms-go/0.1"}, SessionCookieSecure: true, AdminAllowedOrigins: []string{"http://localhost:3000", "http://127.0.0.1:3000"}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("NEXTMOE_API_KEY", "")
+			t.Setenv("BANGUMI_ACCESS_TOKEN", "")
+			t.Setenv("BANGUMI_USER_AGENT", "")
+			t.Setenv("VNDB_API_TOKEN", "")
 			t.Setenv("DATABASE_URL", tt.databaseURL)
 			t.Setenv("ADMIN_ALLOWED_ORIGINS", "")
 			t.Setenv("SESSION_COOKIE_SECURE", "")
