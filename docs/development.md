@@ -85,14 +85,19 @@ just import path/to/export.jsonl
 
 # 已注入完整 S3 配置时，补齐或同步媒体候选（截图默认最多 8 张）
 go run ./cmd/importer --file path/to/export.jsonl --sync-media --max-screenshots 8
+
+# 媒体同步后尝试公开满足前提的草稿作品
+go run ./cmd/importer --file path/to/export.jsonl --sync-media --auto-publish
 ```
 
-- `--sync-media` 默认 `false`；启用后 `created`、`updated`、`unchanged` 行均尝试媒体同步。`--max-screenshots` 默认 8，0 表示不转存截图，负数报错；首次导入的作品与发布项仍为 `draft`。
-- 标准输出打印缩进 JSON 报告（含 `total`、`created`、`updated`、`unchanged`、`skipped_tombstones`、`skipped_rows`、`failed`、`media_warnings` 与逐行 `details`）：
+- `--sync-media` 默认 `false`；启用后 `created`、`updated`、`unchanged` 行均尝试媒体同步。`--max-screenshots` 默认 8，0 表示不转存截图，负数报错；首次入库的作品与发布项为 `draft`。
+- `--auto-publish` 默认 `false`，可独立启用；与 `--sync-media` 同时启用时，先完成媒体同步。仅对入库成功的 `created`、`updated`、`unchanged` 行执行，已有媒体也能直接参与校验，不额外要求 S3 配置。只自动公开满足前提的草稿及其有有效分流的草稿发布项，绝不重新公开已下架作品或发布项；前提不满足时，临时提升的发布项完整回滚为原状态。详细规则见[作品发布与离线自动发布](./architecture.md#作品发布与离线自动发布)。
+- 标准输出打印缩进 JSON 报告（含 `total`、`created`、`updated`、`unchanged`、`skipped_tombstones`、`skipped_rows`、`failed`、`media_warnings`、`published` 与逐行 `details`）：
   - 作品聚合未变化，或变化全部被 `locked_fields` 拦截时，作品入库阶段保留原 `updated_at` 并计为 `unchanged`（`last_import_hash` 仍记录最新输入哈希）；后续媒体发生实际展示变更时，仍会推进父作品时间。
   - `skipped_tombstones` 按被跳过的墓碑实体计数，`skipped_rows` 仅统计因作品级墓碑整行跳过的记录。
-  - 普通单行校验或唯一冲突失败回滚该行事务并继续后续行，最终以非零退出码结束；收到 `SIGINT`/`SIGTERM` 取消或超时则立即中止，被中断行不计入 `failed`。
+  - 入库阶段普通单行校验或唯一冲突失败回滚该行事务并继续后续行，最终以非零退出码结束；收到 `SIGINT`/`SIGTERM` 取消或超时则立即中止，被中断行不计入 `failed`。
   - 媒体失败记录于每行 `media_warnings` 并累计汇总计数，不回滚已提交的作品或将其标为失败；媒体取消与超时会停止整个运行。按来源预检包含软删墓碑，已有或删除过的来源不会重新下载；单图限制、候选优先级与补偿边界见[媒体架构契约](./architecture.md#媒体事务与对象补偿)。
+  - 自动发布逐行记录 `auto_publish`（`published`、`already_published`、`skipped_taken_down`、`not_ready`）及缺失项 `auto_publish_missing`；汇总 `published` 只统计本轮新公开数量。`not_ready` 不计失败；执行错误记录 `auto_publish: "failed"` 和行错误、计入 `failed` 并最终非零退出，入库状态及 `created` / `updated` / `unchanged` 计数仍保留，因此可与此类失败行重叠。自动发布取消或超时立即中止。
 - 28 条样本基线连续导入两次后，库内应有 28 条作品、28 条资源发布项、28 条分流（含 8 条多卷）及 628 条外部引用，二次重跑应全部为 `unchanged`。
 
 ### 启动 HTTP 服务与健康检查
@@ -129,6 +134,8 @@ go run ./cmd/server create-admin --username admin
 后台管理路径与字段定义见 `api/openapi.yaml` 和[后台作品聚合管理](./architecture.md#后台作品聚合管理)。先登录取得 Cookie，所有写请求同时携带允许的 `Origin`；新建作品和发布项均为草稿。后台列表支持 `publication_state`、`channel`、`content_rating`、字面量 `q` 及页码分页，详情返回全部未软删子项的管理状态。
 
 三层 `PATCH` 请求最多 1 MiB：未传字段保留原值，可空文本和封面 ID 用 `null` 清空，数组用 `[]` 清空；非可空字段传 `null` 返回 400。实际改变的导入覆盖列自动加锁，`unlock_fields` 可解除对应实体的合法锁键；同次修改并解锁同一字段返回 400。排序请求为包含全部未软删子项且不重复的 `{ids: [...]}`。已公开作品的最后可用下载不能被停用、下架或删除，返回 `409 last_active_mirror`；清空或改绑无效封面返回 422。
+
+`POST /api/admin/works/{id}/publish` 与 `POST /api/admin/works/{id}/takedown` 无请求体，均返回当前作品聚合。发布会检查基础信息、有效封面、已发布发布项及其有效分流，缺少任何前提返回 422 和全部有序 `missing` 项；手工发布前须先将相应发布项切为 `published`。下架保留首次公开时间及子项状态；重复发布或下架不刷新时间。两者均须携带管理员 Cookie 与允许的 Origin。
 
 删除从未公开的作品会硬删聚合并在提交后尽力删除全部媒体对象（含墓碑）；曾公开作品仅软删，保留对象与记录。未配置 S3 或对象清理失败时，日志记录对象键供人工核查。
 

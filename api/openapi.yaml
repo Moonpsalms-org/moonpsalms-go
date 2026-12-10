@@ -3,6 +3,71 @@ info:
   title: Moonpsalms API
   version: 0.1.0
 paths:
+  /api/admin/works/{id}/publish:
+    post:
+      operationId: publishWork
+      summary: Validate and publish a work
+      description: Collects all missing prerequisites in a fixed order; repeated publication preserves timestamps.
+      security:
+        - adminSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Published work aggregate
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminWork'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/PublishRequirements'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/works/{id}/takedown:
+    post:
+      operationId: takeDownWork
+      summary: Take down a work while preserving publication history and child states
+      security:
+        - adminSession: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string}
+      responses:
+        '200':
+          description: Taken-down work aggregate
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminWork'
+        '400':
+          $ref: '#/components/responses/InvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/admin/works:
     get:
       operationId: "listAdminWorks"

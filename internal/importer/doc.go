@@ -7,4 +7,7 @@
 // Optional media synchronization runs after successful created/updated/unchanged
 // upserts, using deduplicated and quota-limited candidates. Per-image failures
 // become report warnings; cancellation and deadlines stop the entire run.
+// Optional automatic publication follows media sync, including unchanged rows.
+// Missing prerequisites are reported without failure. Publication errors retain
+// the committed import status, count as failed rows, and allow later rows to run.
 package importer

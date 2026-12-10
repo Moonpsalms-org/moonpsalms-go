@@ -25,6 +25,8 @@ type adminStub struct {
 	createWorkFn func(context.Context, works.WorkInput) (works.AdminWork, error)
 	updateWorkFn func(context.Context, string, works.WorkPatch) (works.AdminWork, error)
 	deleteWorkFn func(context.Context, string) error
+	publishFn    func(context.Context, string) (works.AdminWork, error)
+	takedownFn   func(context.Context, string) (works.AdminWork, error)
 	createRelFn  func(context.Context, string, works.ReleaseInput) (works.AdminRelease, error)
 	updateRelFn  func(context.Context, string, works.ReleasePatch) (works.AdminRelease, error)
 	deleteRelFn  func(context.Context, string) error
@@ -73,6 +75,27 @@ func (s *adminStub) DeleteWork(ctx context.Context, id string) error {
 		return s.deleteWorkFn(ctx, id)
 	}
 	return nil
+}
+
+func (s *adminStub) PublishWork(ctx context.Context, id string) (works.AdminWork, error) {
+	s.calls++
+	if s.publishFn != nil {
+		return s.publishFn(ctx, id)
+	}
+	work := sampleAdminWork()
+	work.PublicationState = "published"
+	work.PublishedAt = &work.UpdatedAt
+	return work, nil
+}
+
+func (s *adminStub) TakeDownWork(ctx context.Context, id string) (works.AdminWork, error) {
+	s.calls++
+	if s.takedownFn != nil {
+		return s.takedownFn(ctx, id)
+	}
+	work := sampleAdminWork()
+	work.PublicationState = "taken_down"
+	return work, nil
 }
 func (s *adminStub) CreateRelease(ctx context.Context, workID string, in works.ReleaseInput) (works.AdminRelease, error) {
 	s.calls++

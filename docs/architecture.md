@@ -1,7 +1,7 @@
 # 后端架构现状
 
 > 本文档仅记录仓库**当前已落地运行**的 Go 代码拓扑、包依赖护栏、数据库约束意图与离线导入契约。
-> 尚未实现的作品发布与元数据辅助规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
+> 尚未实现的元数据辅助规格见[待实现后端切片规格](./roadmap/upcoming-slices.md)，历史选型背景见 [ADR 目录](./adr/index.md)。
 
 Moonpsalms-go 后端采用单一 Go module 下的模块化单体架构（Go + Gin + sqlc + pgx + PostgreSQL），编译为在线服务 `cmd/server` 与离线入库工具 `cmd/importer` 两个独立二进制入口，配合 Node.js 离线暂存管道（见[离线导入暂存管道](./staging-pipeline.md)）运行。
 
@@ -87,11 +87,12 @@ flowchart TD
 
 ### 后台作品聚合管理
 
-后台作品、资源发布项和下载分流经 `httpapi.AdminCatalog` 调用 `works.Service`，全部要求管理员会话，写方法同时要求允许的 Origin。已提供以下端点；作品发布与下架操作仍见[待建规格](./roadmap/upcoming-slices.md)。
+后台作品、资源发布项和下载分流经 `httpapi.AdminCatalog` 调用 `works.Service`，全部要求管理员会话，写方法同时要求允许的 Origin。
 
 | 端点 | 行为 |
 | :--- | :--- |
 | `GET/POST /api/admin/works`、`GET/PATCH/DELETE /api/admin/works/{id}` | 列表、创建草稿、聚合详情、编辑与删除 |
+| `POST /api/admin/works/{id}/publish`、`POST /api/admin/works/{id}/takedown` | 完整性校验后发布、保留历史下架 |
 | `POST /api/admin/works/{id}/releases`、`PATCH/DELETE /api/admin/releases/{id}` | 资源发布项创建、编辑、状态切换与删除 |
 | `PUT /api/admin/works/{id}/releases/order` | 全量发布项排序 |
 | `POST /api/admin/releases/{id}/mirrors`、`PATCH/DELETE /api/admin/mirrors/{id}` | 下载分流创建、编辑、可用状态切换与删除 |
@@ -105,6 +106,14 @@ flowchart TD
 - **作品删除**：按首次公开时间（`published_at`）判定历史。曾公开作品无论当前状态均仅软删并保留媒体与对象。从未公开作品先锁父行，暂存全部媒体（包含软删墓碑）的对象键，清空封面引用，删除作品及其发布项的外部引用，再依靠外键级联硬删聚合；确认提交成功后才用每个对象独立的 5 秒上下文尽力清理。`works.ObjectDeleter` 仅由入口注入，未配置对象存储或删除失败时记录对象键告警，数据库删除保持提交。
 - **子项删除**：曾公开或具有导入身份的发布项软删保留墓碑；纯手工未公开发布项先清理其外部引用再硬删。导入分流软删，手工分流硬删；导入重跑仍跳过墓碑。发布项首次切为 `published` 时用 `COALESCE` 记录首次公开时间，后续状态切换保留历史。
 - **公开完整性**：已公开作品清空封面或改绑其他作品、已软删媒体时返回 `422 publish_requirements_not_met` 与 `missing: ["cover"]`。下架或删除发布项、停用或删除分流后，若作品不再具有未软删已发布发布项下的未软删 `active` 分流，事务回滚并返回 `409 last_active_mirror`；草稿发布项下的分流不计入可用数。根锁使并发删除或停用同样遵守守卫，要求管理员先补充替代下载或下架作品。
+
+### 作品发布与离线自动发布
+
+- **手工发布**：`PublishWork` 在单个 `store.WithTx` 事务内先锁未软删作品，再收集全部发布缺失项，顺序固定为 `title`、`channel`、`content_rating`、`cover`、`published_release`、`active_mirror`。标题须非纯空白，频道和内容分级须为合法枚举；封面必须存在、未软删且归属该作品；至少有一条未软删已发布发布项，且此类发布项下至少有一条未软删 `active` 分流。没有已发布发布项时，同时报告 `published_release` 与 `active_mirror`。任何缺失均回滚并返回 `422 publish_requirements_not_met` 与有序 `missing` 数组。
+- **状态与历史**：通过校验后将作品置为 `published`，用 `COALESCE` 写入首次公开时间（`published_at`）并推进 `updated_at`；重复发布仍校验完整性，成功后保留原时间。`TakeDownWork` 同样先锁父作品，仅将状态改为 `taken_down`，保留首次公开时间及全部子项状态；重复下架不写库。两个 HTTP 端点均返回锁内组装的 `AdminWork`，不存在或软删作品返回 404。
+- **自动发布事务**：`AutoPublishImportedWork` 与手工发布复用同一个事务内校验辅助函数，不嵌套开启事务。已公开作品返回 `already_published`，已下架作品返回 `skipped_taken_down`，两者均不写库。对于草稿，仅临时提升未软删、当前为 `draft` 且拥有未软删 `active` 分流的发布项，再校验并公开作品；绝不恢复已下架或软删发布项。缺失前提时以内部错误触发整笔事务回滚，临时提升的发布项及时间也恢复原值，然后向调用方返回 `not_ready` 和缺失项、空错误；成功返回 `published`。
+- **导入顺序与报告**：`--auto-publish` 默认关闭，启用后对 `created`、`updated`、`unchanged` 行在媒体同步完成后执行，跳过墓碑作品和入库失败行。报告保留入库结果，逐行记录 `auto_publish` 与可选 `auto_publish_missing`，汇总 `published` 只统计本轮新公开的作品。缺少发布条件不计失败；自动发布执行错误记录为 `auto_publish: "failed"` 和行错误、计入 `failed`，保留已提交的入库及媒体结果并继续后续行。取消或超时中止整个运行，被中断行不计失败。
+- **并发验证**：临时 schema 集成测试让两个事务在同一池的独立连接上同时竞争父作品锁，覆盖两条分流同时停用，以及删除一条分流并停用另一条；两组均要求恰好一条写入成功、另一条返回 `ErrLastActiveMirror`，最终作品仍公开且恰好保留一条有效 `active` 分流。
 
 ### 媒体事务与对象补偿
 

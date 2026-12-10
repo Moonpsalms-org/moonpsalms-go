@@ -372,14 +372,14 @@ func TestAdminMediaHTTPAndPublishGuard(t *testing.T) {
 func TestUnchangedImporterBackfillsMediaAndHonorsTombstones(t *testing.T) {
 	pool, service := integrationDB(t)
 	line := goldenLines(t)[0]
-	if _, err := importer.Run(t.Context(), bytes.NewReader(line), service, "galgame", importer.MediaOptions{}); err != nil {
+	if _, err := importer.Run(t.Context(), bytes.NewReader(line), service, "galgame", importer.RunOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	objects := &memoryObjects{}
 	calls := 0
 	body := mediaPNG(t)
 	mediaService := media.NewService(service, objects, mediaFetchFunc(func(context.Context, string) ([]byte, error) { calls++; return body, nil }), slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	options := importer.MediaOptions{Syncer: mediaService, MaxScreenshots: 1}
+	options := importer.RunOptions{Syncer: mediaService, MaxScreenshots: 1}
 	report, err := importer.Run(t.Context(), bytes.NewReader(line), service, "galgame", options)
 	if err != nil || report.Unchanged != 1 || report.MediaWarnings != 0 || calls != 2 || scalar[int64](t, pool, "SELECT count(*) FROM media_assets") != 2 {
 		t.Fatalf("unchanged backfill: got report=%+v calls=%d err=%v", report, calls, err)

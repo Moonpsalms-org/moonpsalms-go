@@ -11,10 +11,6 @@ import (
 type MediaSyncer interface {
 	Import(context.Context, string, media.Candidate) (works.MediaRegistration, error)
 }
-type MediaOptions struct {
-	Syncer         MediaSyncer
-	MaxScreenshots int
-}
 
 func safetyLevel(raw json.RawMessage) string {
 	var label string

@@ -73,7 +73,7 @@ func TestMediaSyncRunsForUnchangedAndWarnings(t *testing.T) {
 			service := upsertFunc(func(context.Context, works.ImportAggregate) (works.ImportResult, error) {
 				return works.ImportResult{Status: status, WorkID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}, nil
 			})
-			report, err := Run(t.Context(), bytes.NewReader(goldenLines(t)[0]), service, "galgame", MediaOptions{Syncer: syncer, MaxScreenshots: 1})
+			report, err := Run(t.Context(), bytes.NewReader(goldenLines(t)[0]), service, "galgame", RunOptions{Syncer: syncer, MaxScreenshots: 1})
 			if err != nil || report.Failed != 0 {
 				t.Fatalf("media sync report: got %+v err=%v", report, err)
 			}
@@ -144,7 +144,7 @@ func TestMediaSyncCancellationStopsRun(t *testing.T) {
 			})
 			line := goldenLines(t)[0]
 			input := bytes.Join([][]byte{line, line}, []byte("\n"))
-			report, err := Run(ctx, bytes.NewReader(input), service, "galgame", MediaOptions{
+			report, err := Run(ctx, bytes.NewReader(input), service, "galgame", RunOptions{
 				MaxScreenshots: 1,
 				Syncer: syncFunc(func(context.Context, string, media.Candidate) (works.MediaRegistration, error) {
 					syncCalls++

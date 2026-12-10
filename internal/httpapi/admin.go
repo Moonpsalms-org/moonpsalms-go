@@ -23,6 +23,8 @@ type AdminCatalog interface {
 	CreateWork(context.Context, works.WorkInput) (works.AdminWork, error)
 	UpdateWork(context.Context, string, works.WorkPatch) (works.AdminWork, error)
 	DeleteWork(context.Context, string) error
+	PublishWork(context.Context, string) (works.AdminWork, error)
+	TakeDownWork(context.Context, string) (works.AdminWork, error)
 	CreateRelease(context.Context, string, works.ReleaseInput) (works.AdminRelease, error)
 	UpdateRelease(context.Context, string, works.ReleasePatch) (works.AdminRelease, error)
 	DeleteRelease(context.Context, string) error
@@ -262,6 +264,22 @@ func registerAdmin(router *gin.Engine, service AdminCatalog, sessions SessionSer
 			return
 		}
 		c.Status(http.StatusNoContent)
+	})
+	admin.POST("/works/:id/publish", func(c *gin.Context) {
+		result, err := service.PublishWork(c.Request.Context(), c.Param("id"))
+		if err != nil {
+			WriteError(c, logger, err)
+			return
+		}
+		c.JSON(http.StatusOK, adminWorkDTO(result, base))
+	})
+	admin.POST("/works/:id/takedown", func(c *gin.Context) {
+		result, err := service.TakeDownWork(c.Request.Context(), c.Param("id"))
+		if err != nil {
+			WriteError(c, logger, err)
+			return
+		}
+		c.JSON(http.StatusOK, adminWorkDTO(result, base))
 	})
 	admin.POST("/works/:id/releases", func(c *gin.Context) {
 		var b ReleaseCreate

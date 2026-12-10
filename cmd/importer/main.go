@@ -31,6 +31,7 @@ func main() {
 type importerOptions struct {
 	File, Channel  string
 	SyncMedia      bool
+	AutoPublish    bool
 	MaxScreenshots int
 }
 
@@ -41,6 +42,7 @@ func parseImporterOptions(args []string, output io.Writer) (importerOptions, err
 	flags.StringVar(&o.File, "file", "data/exports/mvp_sample_v2.jsonl", "JSONL v1.0 export file")
 	flags.StringVar(&o.Channel, "default-channel", "galgame", "channel for newly inserted works")
 	flags.BoolVar(&o.SyncMedia, "sync-media", false, "transfer media candidates")
+	flags.BoolVar(&o.AutoPublish, "auto-publish", false, "publish ready drafts after import and optional media sync")
 	flags.IntVar(&o.MaxScreenshots, "max-screenshots", 8, "maximum screenshots per work")
 	if err := flags.Parse(args); err != nil {
 		return o, err
@@ -90,7 +92,10 @@ func run() error {
 	}
 	defer input.Close()
 	worksService := works.NewService(pool)
-	options := importer.MediaOptions{MaxScreenshots: o.MaxScreenshots}
+	options := importer.RunOptions{MaxScreenshots: o.MaxScreenshots}
+	if o.AutoPublish {
+		options.AutoPublisher = worksService
+	}
 	if s3cfg != nil {
 		objects := objstore.New(objstore.Options{Endpoint: s3cfg.Endpoint, Region: s3cfg.Region, Bucket: s3cfg.Bucket, AccessKeyID: s3cfg.AccessKeyID, SecretAccessKey: s3cfg.SecretAccessKey, UsePathStyle: s3cfg.UsePathStyle})
 		options.Syncer = media.NewService(worksService, objects, media.NewFetcher(), logger)
@@ -111,6 +116,7 @@ func run() error {
 		"skipped_tombstones", report.SkippedTombstones,
 		"failed", report.Failed,
 		"media_warnings", report.MediaWarnings,
+		"published", report.Published,
 	)
 	if report.Failed > 0 {
 		return errors.New("import completed with failed rows; see JSON report")

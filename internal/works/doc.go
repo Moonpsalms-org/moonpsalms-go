@@ -20,6 +20,13 @@
 // Once-public entities retain deletion tombstones. Never-public manual rows may
 // be hard-deleted; work object cleanup happens only after a confirmed commit.
 //
+// Manual and import publication share one transaction-local integrity check.
+// Automatic publication promotes eligible draft releases in that transaction;
+// not-ready attempts roll back their promotions before returning missing items.
+// Taken-down works and releases are never automatically republished. Manual
+// takedown preserves first-publication history and child states; repeated state
+// transitions preserve timestamps.
+//
 // Media writes also belong to this package and lock the parent work before any
 // asset mutation. Imported sources deduplicate across live rows and tombstones;
 // manual cover selection locks cover_media_id. Published covers cannot be

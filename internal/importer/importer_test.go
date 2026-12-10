@@ -49,7 +49,7 @@ func TestRunCancellation(t *testing.T) {
 			})
 			line := goldenLines(t)[0]
 			input := bytes.Join([][]byte{line, line, line}, []byte("\n"))
-			report, err := Run(ctx, bytes.NewReader(input), service, "galgame", MediaOptions{})
+			report, err := Run(ctx, bytes.NewReader(input), service, "galgame", RunOptions{})
 			want := tt.serviceErr
 			if tt.cancelContext {
 				want = context.Canceled
@@ -67,7 +67,7 @@ func TestRunCancellation(t *testing.T) {
 				cancel()
 			}
 			reader := readerFunc(func([]byte) (int, error) { cancel(); return 0, io.EOF })
-			report, err := Run(ctx, reader, nil, "galgame", MediaOptions{})
+			report, err := Run(ctx, reader, nil, "galgame", RunOptions{})
 			if !errors.Is(err, context.Canceled) || report.Total != 0 || report.Failed != 0 || len(report.Details) != 0 {
 				t.Fatalf("canceled empty input: got %+v err=%v, want empty report and context.Canceled", report, err)
 			}
@@ -86,7 +86,7 @@ func TestRunReaderErrors(t *testing.T) {
 		{"line too long", strings.NewReader(strings.Repeat("x", 16*1024*1024)), bufio.ErrTooLong},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := Run(context.Background(), tt.input, nil, "galgame", MediaOptions{})
+			_, err := Run(context.Background(), tt.input, nil, "galgame", RunOptions{})
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("read error: got %v, want %v", err, tt.want)
 			}
@@ -98,10 +98,10 @@ func TestRunOptionsAndWriteReport(t *testing.T) {
 	for _, tt := range []struct {
 		name    string
 		channel string
-		opts    MediaOptions
+		opts    RunOptions
 	}{
-		{"invalid channel", "unknown", MediaOptions{}},
-		{"negative max screenshots", "galgame", MediaOptions{MaxScreenshots: -1}},
+		{"invalid channel", "unknown", RunOptions{}},
+		{"negative max screenshots", "galgame", RunOptions{MaxScreenshots: -1}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			if _, err := Run(t.Context(), strings.NewReader(""), nil, tt.channel, tt.opts); err == nil {
