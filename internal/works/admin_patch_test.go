@@ -11,7 +11,7 @@ import (
 
 func TestAdminInputValidationBeforeDatabase(t *testing.T) {
 	service := works.NewService(nil)
-	const id = "00000000-0000-4000-8000-000000000001"
+	const id = "9007199254740991"
 	for _, tt := range []struct {
 		name      string
 		in        works.MirrorInput

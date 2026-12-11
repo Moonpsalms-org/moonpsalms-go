@@ -2,8 +2,8 @@ package works
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,21 +13,18 @@ import (
 	"github.com/sayafx/moonpsalms-go/internal/store"
 )
 
-// CreateWork inserts a manual draft. An omitted slug uses the import slug rule
-// with a random identity; caller-supplied slugs retain database uniqueness.
+// CreateWork inserts a manual draft. An omitted slug uses a random eight-character
+// Base36 code with bounded collision retries; explicit slugs are tried once.
 func (s *Service) CreateWork(ctx context.Context, in WorkInput) (AdminWork, error) {
 	in.Title = strings.TrimSpace(in.Title)
 	in.Slug = strings.TrimSpace(in.Slug)
-	if in.Slug == "" {
-		var bytes [16]byte
-		if _, err := rand.Read(bytes[:]); err != nil {
+	automatic := in.Slug == ""
+	if automatic {
+		var err error
+		in.Slug, err = randomSlug()
+		if err != nil {
 			return AdminWork{}, err
 		}
-		bytes[6] = bytes[6]&15 | 64
-		bytes[8] = bytes[8]&63 | 128
-		id := pgtype.UUID{Bytes: bytes,
-			Valid: true}
-		in.Slug = importSlug(in.Title, id.String())
 	}
 	in.OfficialLinks = slices.Clone(in.OfficialLinks)
 	for i := range in.OfficialLinks {
@@ -47,25 +44,45 @@ func (s *Service) CreateWork(ctx context.Context, in WorkInput) (AdminWork, erro
 			return AdminWork{}, err
 		}
 	}
-	var result AdminWork
-	err := store.WithTx(ctx, s.pool, func(q *store.Queries) error {
-		row, err := q.CreateAdminWork(ctx, store.CreateAdminWorkParams{Slug: in.Slug,
-			Channel:       in.Channel,
-			Title:         in.Title,
-			Titles:        encoded[0],
-			Aliases:       array(in.Aliases),
-			Intros:        encoded[1],
-			ReleaseDate:   normalizedText(in.ReleaseDate),
-			Companies:     encoded[2],
-			OfficialLinks: encoded[3],
-			ContentRating: in.ContentRating})
-		if err != nil {
-			return err
+	for attempt := range slugAttempts {
+		if err := ctx.Err(); err != nil {
+			return AdminWork{}, err
 		}
-		result, err = adminWork(row)
-		return err
-	})
-	return result, adminError(err)
+		if automatic && attempt > 0 {
+			var err error
+			in.Slug, err = randomSlug()
+			if err != nil {
+				return AdminWork{}, err
+			}
+		}
+		var result AdminWork
+		err := store.WithTx(ctx, s.pool, func(q *store.Queries) error {
+			row, err := q.CreateAdminWork(ctx, store.CreateAdminWorkParams{Slug: in.Slug,
+				Channel:       in.Channel,
+				Title:         in.Title,
+				Titles:        encoded[0],
+				Aliases:       array(in.Aliases),
+				Intros:        encoded[1],
+				ReleaseDate:   normalizedText(in.ReleaseDate),
+				Companies:     encoded[2],
+				OfficialLinks: encoded[3],
+				ContentRating: in.ContentRating})
+			if err != nil {
+				return markSlugCollision(err)
+			}
+			result, err = adminWork(row)
+			return err
+		})
+		var collision *slugCollisionError
+		if automatic && errors.As(err, &collision) {
+			continue
+		}
+		return result, adminError(err)
+	}
+	if err := ctx.Err(); err != nil {
+		return AdminWork{}, err
+	}
+	return AdminWork{}, fmt.Errorf("%w: automatic slug generation exhausted after %d attempts", ErrConflict, slugAttempts)
 }
 
 // UpdateWork applies normalized actual changes under the parent lock. Import
@@ -101,12 +118,14 @@ func (s *Service) UpdateWork(ctx context.Context, raw string, p WorkPatch) (Admi
 		patchSlice(c, "aliases", p.Aliases, &row.Aliases)
 		patchText(c, "release_date", p.ReleaseDate, &row.ReleaseDate)
 		if p.CoverMediaID.Set {
-			next := pgtype.UUID{}
+			next := pgtype.Int8{}
 			if p.CoverMediaID.Valid {
-				next, err = adminID(p.CoverMediaID.Value)
+				var coverID int64
+				coverID, err = adminID(p.CoverMediaID.Value)
 				if err != nil {
-					return invalid("cover_media_id", "must be a UUID")
+					return invalid("cover_media_id", "must be a positive integer")
 				}
+				next = pgtype.Int8{Int64: coverID, Valid: true}
 			}
 			if next != row.CoverMediaID {
 				row.CoverMediaID = next
@@ -133,7 +152,7 @@ func (s *Service) UpdateWork(ctx context.Context, raw string, p WorkPatch) (Admi
 			valid := false
 			if row.CoverMediaID.Valid {
 				valid, err = q.HasValidCover(ctx, store.HasValidCoverParams{WorkID: id,
-					ID: row.CoverMediaID})
+					ID: row.CoverMediaID.Int64})
 				if err != nil {
 					return err
 				}

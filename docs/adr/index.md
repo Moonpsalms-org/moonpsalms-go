@@ -18,6 +18,7 @@
 - [ADR-008：使用 Next.js 和 React 构建前端](./008-use-nextjs-react-for-frontend.md)
 - [ADR-009：使用 sqlc 和 pgx 作为 Go 数据访问层](./009-use-sqlc-pgx-for-data-access.md)
 - [ADR-010：确定 MVP 后端 Go 分层架构与离线导入落地契约](./010-backend-layered-architecture-and-import-contract.md)
+- [ADR-011：使用 BIGINT 内容主键与 Base36 作品短码](./011-use-bigint-ids-and-base36-work-slugs.md)
 
 ## 后续候选决策
 

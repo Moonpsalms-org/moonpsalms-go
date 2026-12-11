@@ -9,8 +9,8 @@ import (
 )
 
 type DownloadMirror struct {
-	ID                pgtype.UUID
-	ReleaseID         pgtype.UUID
+	ID                int64
+	ReleaseID         int64
 	Provider          string
 	SourceKey         pgtype.Text
 	Url               pgtype.Text
@@ -29,9 +29,9 @@ type DownloadMirror struct {
 }
 
 type ExternalSourceRef struct {
-	ID                 pgtype.UUID
+	ID                 int64
 	EntityType         string
-	EntityID           pgtype.UUID
+	EntityID           int64
 	Source             string
 	ExternalEntityKind string
 	ExternalID         string
@@ -41,8 +41,8 @@ type ExternalSourceRef struct {
 }
 
 type MediaAsset struct {
-	ID             pgtype.UUID
-	WorkID         pgtype.UUID
+	ID             int64
+	WorkID         int64
 	Role           string
 	StorageKey     string
 	ContentType    string
@@ -61,8 +61,8 @@ type MediaAsset struct {
 }
 
 type ResourceRelease struct {
-	ID                 pgtype.UUID
-	WorkID             pgtype.UUID
+	ID                 int64
+	WorkID             int64
 	ReleaseKey         pgtype.Text
 	DisplayGroup       string
 	ResourceRole       string
@@ -104,7 +104,7 @@ type User struct {
 }
 
 type Work struct {
-	ID               pgtype.UUID
+	ID               int64
 	WorkKey          pgtype.UUID
 	Slug             string
 	Channel          string
@@ -115,7 +115,7 @@ type Work struct {
 	ReleaseDate      pgtype.Text
 	Companies        []byte
 	OfficialLinks    []byte
-	CoverMediaID     pgtype.UUID
+	CoverMediaID     pgtype.Int8
 	ContentRating    string
 	PublicationState string
 	LockedFields     []string

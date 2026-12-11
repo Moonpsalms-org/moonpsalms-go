@@ -17,6 +17,8 @@ paths:
           required: true
           schema:
             type: "string"
+            description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+            example: "9007199254740993"
       requestBody:
         required: true
         content:
@@ -58,7 +60,7 @@ paths:
         - name: id
           in: path
           required: true
-          schema: {type: string}
+          schema: {type: string, description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace, example: "9007199254740993"}
       responses:
         '200':
           description: Published work aggregate
@@ -91,7 +93,7 @@ paths:
         - name: id
           in: path
           required: true
-          schema: {type: string}
+          schema: {type: string, description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace, example: "9007199254740993"}
       responses:
         '200':
           description: Taken-down work aggregate
@@ -232,6 +234,8 @@ paths:
         required: true
         schema:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+          example: "9007199254740993"
     get:
       operationId: "getAdminWork"
       security:
@@ -329,6 +333,8 @@ paths:
         required: true
         schema:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+          example: "9007199254740993"
     post:
       operationId: "createRelease"
       security:
@@ -372,6 +378,8 @@ paths:
         required: true
         schema:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+          example: "9007199254740993"
     patch:
       operationId: "updateRelease"
       security:
@@ -440,6 +448,8 @@ paths:
         required: true
         schema:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+          example: "9007199254740993"
     put:
       operationId: "reorderReleases"
       security:
@@ -479,6 +489,8 @@ paths:
         required: true
         schema:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+          example: "9007199254740993"
     post:
       operationId: "createMirror"
       security:
@@ -522,6 +534,8 @@ paths:
         required: true
         schema:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+          example: "9007199254740993"
     patch:
       operationId: "updateMirror"
       security:
@@ -590,6 +604,8 @@ paths:
         required: true
         schema:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace
+          example: "9007199254740993"
     put:
       operationId: "reorderMirrors"
       security:
@@ -631,7 +647,7 @@ paths:
         - name: id
           in: path
           required: true
-          schema: {type: string}
+          schema: {type: string, description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace, example: "9007199254740993"}
       requestBody:
         required: true
         content:
@@ -670,7 +686,7 @@ paths:
       - name: id
         in: path
         required: true
-        schema: {type: string}
+        schema: {type: string, description: Positive int64 decimal string (1..9223372036854775807) without leading zeros or signs or whitespace, example: "9007199254740993"}
     patch:
       operationId: updateMedia
       security:
@@ -1287,6 +1303,8 @@ components:
           type: "array"
           items:
             type: "string"
+            description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+            example: "9007199254740993"
     AdminWorkSummary:
       type: "object"
       additionalProperties: false
@@ -1301,6 +1319,8 @@ components:
       properties:
         id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         slug:
           type: "string"
           minLength: 1
@@ -1330,6 +1350,8 @@ components:
           format: "date-time"
         cover_media_id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         cover:
           $ref: "#/components/schemas/PublicMedia"
         updated_at:
@@ -1402,6 +1424,8 @@ components:
             - "nsfw"
         cover_media_id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
           nullable: true
         unlock_fields:
           type: "array"
@@ -1556,8 +1580,12 @@ components:
       properties:
         id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         release_id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         provider:
           type: "string"
           minLength: 1
@@ -1625,8 +1653,12 @@ components:
       properties:
         id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         work_id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         display_group:
           type: "string"
           enum:
@@ -1739,10 +1771,14 @@ components:
       properties:
         id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         entity_type:
           type: "string"
         entity_id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         source:
           type: "string"
         external_entity_kind:
@@ -1782,6 +1818,8 @@ components:
       properties:
         id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         slug:
           type: "string"
           minLength: 1
@@ -1811,6 +1849,8 @@ components:
           format: "date-time"
         cover_media_id:
           type: "string"
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         cover:
           $ref: "#/components/schemas/PublicMedia"
         updated_at:
@@ -1878,8 +1918,14 @@ components:
       additionalProperties: false
       required: [id, work_id, role, url, content_type, size_bytes, safety_level, sort_order, created_at, updated_at]
       properties:
-        id: {type: string}
-        work_id: {type: string}
+        id:
+          type: string
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
+        work_id:
+          type: string
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         role:
           $ref: '#/components/schemas/MediaRole'
         url: {type: string}
@@ -1936,7 +1982,10 @@ components:
       additionalProperties: false
       required: [id, slug, channel, title, content_rating, updated_at]
       properties:
-        id: {type: string}
+        id:
+          type: string
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         slug: {type: string}
         channel: {type: string}
         title: {type: string}
@@ -1950,7 +1999,10 @@ components:
       additionalProperties: false
       required: [id, slug, channel, title, content_rating, updated_at, titles, aliases, intros, companies, official_links, screenshots, release_groups]
       properties:
-        id: {type: string}
+        id:
+          type: string
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         slug: {type: string}
         channel: {type: string}
         title: {type: string}
@@ -2017,7 +2069,10 @@ components:
       additionalProperties: false
       required: [id, url, content_type, safety_level]
       properties:
-        id: {type: string}
+        id:
+          type: string
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         url: {type: string}
         content_type: {type: string}
         safety_level: {type: string}
@@ -2039,7 +2094,10 @@ components:
       additionalProperties: false
       required: [id, title, resource_role, localization_type, languages, platform, localization_groups, edition_tags, censorship, mirrors]
       properties:
-        id: {type: string}
+        id:
+          type: string
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         title: {type: string}
         resource_role: {type: string}
         localization_type: {type: string}
@@ -2066,7 +2124,10 @@ components:
       additionalProperties: false
       required: [id, provider, files, is_recommended]
       properties:
-        id: {type: string}
+        id:
+          type: string
+          description: Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+          example: "9007199254740993"
         provider: {type: string}
         url: {type: string}
         files:

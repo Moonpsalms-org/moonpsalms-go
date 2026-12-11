@@ -7,8 +7,6 @@ package store
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const countPublishedReleases = `-- name: CountPublishedReleases :one
@@ -16,7 +14,7 @@ SELECT count(*) FROM resource_releases
 WHERE work_id = $1 AND publication_state = 'published' AND deleted_at IS NULL
 `
 
-func (q *Queries) CountPublishedReleases(ctx context.Context, workID pgtype.UUID) (int64, error) {
+func (q *Queries) CountPublishedReleases(ctx context.Context, workID int64) (int64, error) {
 	row := q.db.QueryRow(ctx, countPublishedReleases, workID)
 	var count int64
 	err := row.Scan(&count)
@@ -35,7 +33,7 @@ WHERE r.work_id = $1 AND r.publication_state = 'draft' AND r.deleted_at IS NULL
   )
 `
 
-func (q *Queries) PublishEligibleDraftReleases(ctx context.Context, workID pgtype.UUID) error {
+func (q *Queries) PublishEligibleDraftReleases(ctx context.Context, workID int64) error {
 	_, err := q.db.Exec(ctx, publishEligibleDraftReleases, workID)
 	return err
 }
@@ -49,7 +47,7 @@ WHERE id = $1
 RETURNING id, work_key, slug, channel, title, titles, aliases, intros, release_date, companies, official_links, cover_media_id, content_rating, publication_state, locked_fields, field_provenance, last_import_hash, published_at, created_at, updated_at, deleted_at
 `
 
-func (q *Queries) PublishWork(ctx context.Context, id pgtype.UUID) (Work, error) {
+func (q *Queries) PublishWork(ctx context.Context, id int64) (Work, error) {
 	row := q.db.QueryRow(ctx, publishWork, id)
 	var i Work
 	err := row.Scan(
@@ -85,7 +83,7 @@ WHERE id = $1
 RETURNING id, work_key, slug, channel, title, titles, aliases, intros, release_date, companies, official_links, cover_media_id, content_rating, publication_state, locked_fields, field_provenance, last_import_hash, published_at, created_at, updated_at, deleted_at
 `
 
-func (q *Queries) TakeDownWork(ctx context.Context, id pgtype.UUID) (Work, error) {
+func (q *Queries) TakeDownWork(ctx context.Context, id int64) (Work, error) {
 	row := q.db.QueryRow(ctx, takeDownWork, id)
 	var i Work
 	err := row.Scan(

@@ -101,7 +101,7 @@ func TestCompensationReconcilesCommitOutcome(t *testing.T) {
 				return tt.exists, nil
 			}}
 			service := NewService(repo, objects, nil, slog.New(slog.NewJSONHandler(&log, nil)))
-			_, err := service.Upload(ctx, bytes.NewReader(pngImage(t)), UploadOptions{WorkID: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Role: "cover", SafetyLevel: "safe"})
+			_, err := service.Upload(ctx, bytes.NewReader(pngImage(t)), UploadOptions{WorkID: "1", Role: "cover", SafetyLevel: "safe"})
 			if !errors.Is(err, tt.err) || looked != tt.wantLookup || (objects.deletedKey != "") != tt.wantDelete {
 				t.Fatalf("compensation: got err=%v lookup=%t deleted=%q, want err=%v lookup=%t delete=%t", err, looked, objects.deletedKey, tt.err, tt.wantLookup, tt.wantDelete)
 			}
@@ -119,14 +119,14 @@ func TestSourceTombstoneSkipsNetwork(t *testing.T) {
 	fetched := false
 	objects := &objectFake{}
 	service := NewService(repositoryFake{sourceExists: true}, objects, fetchFunc(func(context.Context, string) ([]byte, error) { fetched = true; return nil, nil }), slog.New(slog.NewJSONHandler(io.Discard, nil)))
-	result, err := service.Import(t.Context(), "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", Candidate{URL: "https://example.test/image", Role: "cover", SafetyLevel: "unrated"})
+	result, err := service.Import(t.Context(), "1", Candidate{URL: "https://example.test/image", Role: "cover", SafetyLevel: "unrated"})
 	if err != nil || result.Created || fetched || objects.putKey != "" {
 		t.Fatal("existing source/tombstone was downloaded or uploaded again")
 	}
 }
 
 func TestServiceUnavailableAndDelegates(t *testing.T) {
-	const workID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	const workID = "1"
 	service := NewService(repositoryFake{}, nil, nil, slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	if _, err := service.Upload(t.Context(), bytes.NewReader(pngImage(t)), UploadOptions{WorkID: workID, Role: "cover", SafetyLevel: "safe"}); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("Upload without object store: got %v, want %v", err, ErrUnavailable)
@@ -143,7 +143,7 @@ func TestServiceUnavailableAndDelegates(t *testing.T) {
 }
 
 func TestServiceImportAndUploadEdgeCases(t *testing.T) {
-	const workID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+	const workID = "1"
 	fetchTimeoutErr := errors.New("media download timed out")
 	putFailErr := errors.New("s3 unavailable")
 	cleanupErr := errors.New("delete failed")

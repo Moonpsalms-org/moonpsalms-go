@@ -3,7 +3,6 @@ package works
 import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/sayafx/moonpsalms-go/internal/store"
@@ -62,18 +61,7 @@ func TestImportRules(t *testing.T) {
 			}
 		})
 	}
-	for _, tt := range []struct{ title, want string }{
-		{"Hello--- World!", "hello-world-key"},
-		{"...", "work-key"},
-		{"你好—世界", "你好-世界-key"},
-		{"A " + strings.Repeat("b", 90), "a-" + strings.Repeat("b", 78) + "-key"},
-	} {
-		t.Run("slug/"+tt.title, func(t *testing.T) {
-			if got := importSlug(tt.title, "key"); got != tt.want {
-				t.Fatalf("slug: got %q, want %q", got, tt.want)
-			}
-		})
-	}
+
 }
 
 func TestReleaseSourceLocks(t *testing.T) {

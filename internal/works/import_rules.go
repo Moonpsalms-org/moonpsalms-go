@@ -3,7 +3,6 @@ package works
 import (
 	"slices"
 	"strings"
-	"unicode"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sayafx/moonpsalms-go/internal/store"
@@ -112,26 +111,4 @@ func normalizeRelease(r ImportRelease, rating string, prior store.ResourceReleas
 		v.Censorship = prior.Censorship
 	}
 	return v
-}
-
-func importSlug(title, workKey string) string {
-	var b strings.Builder
-	lastDash := false
-	for _, r := range strings.ToLower(title) {
-		if b.Len() >= 80 {
-			break
-		}
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			b.WriteRune(r)
-			lastDash = false
-		} else if b.Len() > 0 && !lastDash {
-			b.WriteByte('-')
-			lastDash = true
-		}
-	}
-	stem := strings.Trim(b.String(), "-")
-	if stem == "" {
-		stem = "work"
-	}
-	return stem + "-" + workKey
 }

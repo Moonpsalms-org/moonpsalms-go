@@ -169,10 +169,10 @@ func sampleAdminMirror() works.AdminMirror {
 	now := time.Unix(0, 0).UTC()
 	return works.AdminMirror{
 		PublicMirror: works.PublicMirror{
-			ID: "00000000-0000-4000-8000-000000000003", Provider: "openlist",
+			ID: "9007199254740993", Provider: "openlist",
 			Files: []works.ImportFile{{PartNo: 1, Name: "game.7z", URL: "https://download.example.test/1"}},
 		},
-		ReleaseID: "00000000-0000-4000-8000-000000000002", AvailabilityState: "active",
+		ReleaseID: "9007199254740992", AvailabilityState: "active",
 		LockedFields: []string{"endpoints"}, CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -180,7 +180,7 @@ func sampleAdminMirror() works.AdminMirror {
 func sampleAdminRelease() works.AdminRelease {
 	now := time.Unix(0, 0).UTC()
 	return works.AdminRelease{
-		ID: "00000000-0000-4000-8000-000000000002", WorkID: "00000000-0000-4000-8000-000000000001",
+		ID: "9007199254740992", WorkID: "9007199254740991",
 		Title: "Main", DisplayGroup: "base", ResourceRole: "main", LocalizationType: "raw",
 		Platform: "pc", Censorship: "unknown", PublicationState: "draft",
 		Languages: []string{"ja"}, LocalizationGroups: []string{}, EditionTags: []string{},
@@ -192,11 +192,11 @@ func sampleAdminRelease() works.AdminRelease {
 func sampleAdminWork() works.AdminWork {
 	now := time.Unix(0, 0).UTC()
 	label := "Site"
-	coverID := "00000000-0000-4000-8000-000000000004"
+	coverID := "9007199254740994"
 	return works.AdminWork{
 		AdminWorkSummary: works.AdminWorkSummary{
 			PublicWorkSummary: works.PublicWorkSummary{
-				ID: "00000000-0000-4000-8000-000000000001", Slug: "moon", Channel: "galgame",
+				ID: "9007199254740991", Slug: "moon", Channel: "galgame",
 				Title: "Moon", ContentRating: "sfw", UpdatedAt: now,
 				Cover: &works.PublicMedia{ID: coverID, StorageKey: "works/cover.png", ContentType: "image/png", SafetyLevel: "safe"},
 			},
@@ -212,7 +212,7 @@ func sampleAdminWork() works.AdminWork {
 		Media:           []works.ManagedMedia{sampleManagedMedia()},
 		Releases:        []works.AdminRelease{sampleAdminRelease()},
 		ExternalRefs: []works.AdminExternalRef{{
-			ID: "00000000-0000-4000-8000-000000000005", EntityID: "00000000-0000-4000-8000-000000000001",
+			ID: "9007199254740995", EntityID: "9007199254740991",
 			EntityType: "work", Source: "vndb", ExternalEntityKind: "work", ExternalID: "v1", Origin: "manual",
 			CreatedAt: now, UpdatedAt: now,
 		}},
@@ -258,7 +258,7 @@ func TestAdminPatchNullBoundary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest(http.MethodPatch, "/api/admin/works/00000000-0000-4000-8000-000000000001", strings.NewReader(tt.body))
+			req := httptest.NewRequest(http.MethodPatch, "/api/admin/works/9007199254740991", strings.NewReader(tt.body))
 			req.Header.Set("Origin", "https://admin.example.test")
 			req.AddCookie(&http.Cookie{Name: httpapi.SessionCookieName, Value: "token"})
 			res := httptest.NewRecorder()
@@ -291,7 +291,7 @@ func TestAdminNonNullableFieldsRejectNull(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				req := httptest.NewRequest(http.MethodPatch, "/api/admin/"+tt.entity+"/00000000-0000-4000-8000-000000000001", strings.NewReader(`{"`+field+`":null}`))
+				req := httptest.NewRequest(http.MethodPatch, "/api/admin/"+tt.entity+"/9007199254740991", strings.NewReader(`{"`+field+`":null}`))
 				req.Header.Set("Origin", "https://admin.example.test")
 				req.AddCookie(&http.Cookie{Name: httpapi.SessionCookieName, Value: "token"})
 				res := httptest.NewRecorder()
@@ -317,7 +317,7 @@ func TestAdminMirrorProviderValidationMapping(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			req := httptest.NewRequest(http.MethodPatch, "/api/admin/mirrors/00000000-0000-4000-8000-000000000001", strings.NewReader(`{"provider":"changed"}`))
+			req := httptest.NewRequest(http.MethodPatch, "/api/admin/mirrors/9007199254740991", strings.NewReader(`{"provider":"changed"}`))
 			req.Header.Set("Origin", "https://admin.example.test")
 			req.AddCookie(&http.Cookie{Name: httpapi.SessionCookieName, Value: "token"})
 			res := httptest.NewRecorder()
@@ -342,9 +342,9 @@ func TestAdminMirrorProviderValidationMapping(t *testing.T) {
 
 func TestAdminEndpointsAndContracts(t *testing.T) {
 	const (
-		workID    = "00000000-0000-4000-8000-000000000001"
-		releaseID = "00000000-0000-4000-8000-000000000002"
-		mirrorID  = "00000000-0000-4000-8000-000000000003"
+		workID    = "9007199254740991"
+		releaseID = "9007199254740992"
+		mirrorID  = "9007199254740993"
 	)
 	for _, tt := range []struct {
 		name       string

@@ -84,6 +84,7 @@ flowchart TD
 ### HTTP 契约与错误边界
 
 - `api/openapi.yaml` 是 HTTP 线格式的唯一事实源，描述健康检查、公开查询、管理员会话及后台作品、资源、分流与媒体管理的请求和响应；`just api-generate` 使用固定版本的 `oapi-codegen`，仅向 `internal/httpapi` 生成 DTO，不生成服务端路由。CI 同时检查 OpenAPI 与 sqlc 生成代码零漂移，测试通过 `kin-openapi` 校验实际成功与错误响应。
+- 内容实体 ID 在 HTTP 路径、请求体和响应 JSON 中均为正十进制 `int64` 字符串，范围为 `1..9223372036854775807`，不接受前导零、正负号或首尾空白，避免 JavaScript 数值精度损失。后台管理与媒体端点对非法 ID 返回 400；元数据填空端点对非法作品 ID 返回 404。账号与会话继续使用 UUID。
 - 最外层请求 ID 中间件仅采纳长度为 1～64 且字符属于 `[A-Za-z0-9._-]` 的 `X-Request-Id`，否则使用标准库安全随机源生成 16 字节并编码为 32 位十六进制 ID。ID 写入响应头与请求上下文，请求日志、panic 日志、错误日志及探活告警均包含 `request_id`。
 - `/healthz` 保持 `200 {"status":"ok"}` 与 `503 {"status":"unavailable"}`；其他错误使用统一模型，必填 `code`、`message`、`request_id`，可选字段级错误 `fields` 与发布缺失项 `missing`。未知路由返回 `404 not_found`，响应开始前的 panic 返回 `500 internal_error`。
 - `httpapi.WriteError` 将包装后的 `works.ErrNotFound` 映射为 `404 not_found`，将 `works.ErrConflict` 映射为 `409 conflict`、`works.ErrLastActiveMirror` 映射为 `409 last_active_mirror`，将参数校验（含 `works.ValidationError`）与 JSON 解码错误映射为带字段说明的 `400 invalid_request`；未分类错误记录一次关联请求 ID 的错误日志并返回通用 `500 internal_error`，客户端不接收内部错误详情。尚未落地的业务错误在对应模块实现时接入。
@@ -107,19 +108,19 @@ flowchart TD
 - **三态边界**：OpenAPI 的 `nullable.Nullable` 只存在于 `httpapi`，转换为 `works.PatchField[T]` 后进入领域层；请求上限为 1 MiB，拒绝未知字段、额外 JSON 值和非可空字段的 `null`。字段未传保留原值；可空标量 `null` 清为 SQL `NULL`；非空标量、枚举、布尔与数组的 `null` 返回 400；数组 `[]` 合法清空，响应数组统一为 `[]`。必填标题和 slug 的空白值返回 400，可选文本的空白值正规化为 `NULL`，`false` 和 `0` 保留其有效零值语义。
 - **实际变化与字段锁**：正规化后与库内相同的值不写库、不加锁、不推进时间；JSON 数组按解码后的内容比较。仅实际改变的可导入覆盖列加入字段锁（`locked_fields`）；各实体合法锁键由 `works` 定义。`unlock_fields` 只接受对应实体的合法键，仅实际移除锁时写入；同一请求改变并解锁同一字段返回 400。仅解除不存在的锁属于无变化操作。分流的 `url` 与 `files` 共用 `endpoints` 锁：合并后严格校验单链与连续分卷文件清单互斥，并在一条 SQL 中同时写入两列。下载 URL 仅允许无凭据、无片段且不带敏感参数的 HTTP/HTTPS 地址。
 - **分流来源身份**：导入分流（`source_key IS NOT NULL`）以 `(provider, source_key)` 保持稳定导入身份，禁止实际修改 `provider`，返回带 `fields.provider` 说明的 `400 invalid_request`，防止重跑导入绕过原行字段锁或软删墓碑。相同正规化值仍为无变化操作；手工分流（`source_key IS NULL`）允许修改 `provider`。
-- **排序**：`ids` 必须恰好覆盖当前全部未软删子项，每个 UUID 仅出现一次；按传入顺序写入 `sort_order`，顺序相同不刷新子项或父作品时间。
+- **排序**：`ids` 必须恰好覆盖当前全部未软删子项，每个内容实体 ID 仅出现一次；按传入顺序写入 `sort_order`，顺序相同不刷新子项或父作品时间。
 - **作品删除**：按首次公开时间（`published_at`）判定历史。曾公开作品无论当前状态均仅软删并保留媒体与对象。从未公开作品先锁父行，暂存全部媒体（包含软删墓碑）的对象键，清空封面引用，删除作品及其发布项的外部引用，再依靠外键级联硬删聚合；确认提交成功后才用每个对象独立的 5 秒上下文尽力清理。`works.ObjectDeleter` 由在线入口显式注入，未注入（如纯单测）或删除失败时记录对象键告警，数据库删除保持提交。
 - **子项删除**：曾公开或具有导入身份的发布项软删保留墓碑；纯手工未公开发布项先清理其外部引用再硬删。导入分流软删，手工分流硬删；导入重跑仍跳过墓碑。发布项首次切为 `published` 时用 `COALESCE` 记录首次公开时间，后续状态切换保留历史。
 - **公开完整性**：已公开作品清空封面或改绑其他作品、已软删媒体时返回 `422 publish_requirements_not_met` 与 `missing: ["cover"]`。下架或删除发布项、停用或删除分流后，若作品不再具有未软删已发布发布项下的未软删 `active` 分流，事务回滚并返回 `409 last_active_mirror`；草稿发布项下的分流不计入可用数。根锁使并发删除或停用同样遵守守卫，要求管理员先补充替代下载或下架作品。
 
 ### 外部元数据辅助填空
 
-- **职责与装配**：`metadata.Client` 仅按指定 ID 拉取一条 VNDB、Bangumi 或 NextMoe 详情，使用标准库，不写数据库或对象存储，不复制离线搜索与 `api_cache`。`cmd/server` 显式构造客户端，经 `httpapi.MetadataFetcher` 注入；HTTP 层先验证 UUID 与请求字段、确认目标作品存在，再拉取建议，网络调用完成后才进入 `works.FillWorkMetadata`，不会持数据库写锁发起外部请求。
+- **职责与装配**：`metadata.Client` 仅按指定 ID 拉取一条 VNDB、Bangumi 或 NextMoe 详情，使用标准库，不写数据库或对象存储，不复制离线搜索与 `api_cache`。`cmd/server` 显式构造客户端，经 `httpapi.MetadataFetcher` 注入；HTTP 层先验证作品 ID 与请求字段、确认目标作品存在，再拉取建议，网络调用完成后才进入 `works.FillWorkMetadata`，不会持数据库写锁发起外部请求。
 - **固定上游与资源边界**：source 不区分大小写；VNDB ID 仅允许 `v` 加无前导零的正整数，Bangumi 和 NextMoe ID 仅允许无前导零的正整数。默认上游分别为 `https://api.vndb.org`、`https://api.bgm.tv`、`https://api.nextmoe.dev`；基础 URL 覆盖仅为受信任的构造选项，HTTP 请求方不能指定 URL。禁止自动重定向，单次请求默认最多 15 秒并服从调用方取消与截止时间，成功响应体最多 2 MiB。
 - **建议归一化与凭据**：VNDB 标题优先简体中文、日文、主标题和回退标题，简介去除常见 BBCode；Bangumi 优先中文名，仅在上游明确给出 `nsfw` 布尔值时建议分级；NextMoe 排除机器翻译标题，同语言简介优先非机翻。别名去重排序，链接仅保留安全 HTTP/HTTPS 地址并剥离敏感查询参数。三种令牌均为可选配置，空值不阻止服务启动；上游响应中的已配置凭据值在返回建议前脱敏，原始响应体和网络错误详情不进入日志或错误响应。
 - **只填空与字段锁**：按 `title`、`titles`、`aliases`、`intros`、`release_date`、`companies`、`official_links` 的固定顺序评估；主标题仅纯空白时可填，数组仅长度为零时可填，发售日期仅 NULL 或纯空白时可填。字段锁（`locked_fields`）优先于空白判断，已锁定的显式清空字段仍跳过；其余跳过原因依次为已有内容（`present`）和空建议（`empty_suggestion`）。`content_rating` 非空且永不由此路径改写，上游分级仅保留在建议中供管理员通过 PATCH 审阅修改。
 - **预览、应用与来源**：`apply` 默认 false，预览用只读快照返回当前作品和 `candidate_fields`，`filled_fields` 为空。应用在单个事务中先锁未软删父作品，再按当前值重新评估，只填实际候选字段；仅为已填字段写入来源记录（`field_provenance`）字符串，保留其他键，链接标记 `origin: "import"`，绝不增加或移除人工字段锁。没有实际填充时不执行 UPDATE、不刷新 `updated_at`；`applied` 仅在至少一个字段实际落库时为 true，成功应用时 `candidate_fields` 与 `filled_fields` 对齐。
-- **HTTP 与错误**：端点要求管理员会话和允许的 Origin，严格拒绝未知 JSON 字段及非可空字段的 null。非法 UUID、缺失或软删作品返回 404；非法 source / external_id 返回带字段说明的 400。上游 404 或 VNDB 空结果返回 404，上游 429 或未注入客户端返回 `503 service_unavailable`；上游认证失败、网络与协议异常返回安全泛化的 `502 bad_gateway`，不返回上游凭据、原始响应或错误详情。
+- **HTTP 与错误**：端点要求管理员会话和允许的 Origin，严格拒绝未知 JSON 字段及非可空字段的 null。非法作品 ID、缺失或软删作品返回 404；非法 source / external_id 返回带字段说明的 400。上游 404 或 VNDB 空结果返回 404，上游 429 或未注入客户端返回 `503 service_unavailable`；上游认证失败、网络与协议异常返回安全泛化的 `502 bad_gateway`，不返回上游凭据、原始响应或错误详情。
 
 ### 作品发布与离线自动发布
 
@@ -132,7 +133,7 @@ flowchart TD
 ### 媒体事务与对象补偿
 
 - **存储适配与启动强校验**：`objstore` 仅封装 S3 兼容的 `Put` / `Delete`，使用已批准 AWS SDK v2 的核心、静态凭据和 S3 子模块；显式注入端点与凭据，不加载 AWS profile 或其他凭据链。上传使用可重读字节流和已知 `ContentLength`，只在协议要求时启用请求校验和。`cmd/server serve` 与离线 `cmd/importer --sync-media=true` 在启动时强制要求完整合法的 `S3_*` 配置（缺失即拒绝启动）；仅 `server migrate`、`server create-admin` 与纯数据库导入（`--sync-media=false`）不读取对象存储配置。
-- **格式与资源边界**：忽略外站 Content-Type 和文件名后缀，按内容接受 JPEG、PNG、GIF、WebP。单图最多 15 MiB，宽高均为 1～10000 且总像素不超过 4000 万；JPEG/PNG/GIF 先解码尺寸再执行标准库解码，WebP 仅使用标准库验证 RIFF 容器和 VP8/VP8L/VP8X 块头、解析尺寸，不实现完整像素解码。计算字节 SHA-256，并以安全随机 UUID v4 生成 `works/<work_id>/<uuid>.<ext>` 唯一对象键。
+- **格式与资源边界**：忽略外站 Content-Type 和文件名后缀，按内容接受 JPEG、PNG、GIF、WebP。单图最多 15 MiB，宽高均为 1～10000 且总像素不超过 4000 万；JPEG/PNG/GIF 先解码尺寸再执行标准库解码，WebP 仅使用标准库验证 RIFF 容器和 VP8/VP8L/VP8X 块头、解析尺寸，不实现完整像素解码。计算字节 SHA-256，并生成 `works/<work_id>/<random_uuid>.<ext>` 唯一对象键；作品目录为十进制正整数，文件名 UUID v4 在上传前独立随机生成，与媒体主键无关。
 - **抓图网络边界**：仅接受无凭据与片段的 HTTP/HTTPS URL，单图下载总超时 20 秒，最多跟随 5 次重定向并逐次校验 URL。下载传输禁用环境代理，每次 DNS 解析后检查全部地址，拒绝回环、私网、链路本地、CGNAT、多播、未指定地址及对应 IPv4-mapped IPv6，再直接拨号已验证 IP；不会在校验之后按域名重新拨号。
 - **事务宿主与封面**：所有媒体登记、更新、软删均在 `works` 的事务中先锁未软删父作品行，再校验或修改媒体。导入在抓图前按包含墓碑的 `(work_id, source_url)` 预检，并在登记事务内复核去重；仅当封面字段未锁定且当前没有有效未软删封面时自动绑定导入封面。人工上传或更新只有 `cover` 角色可设置封面，并将 `cover_media_id` 并入字段锁（`locked_fields`）。
 - **删除与更新时间**：删除已公开作品当前封面返回携带 `missing: ["cover"]` 的 `works.PublishRequirementsError`，统一映射为 `422 publish_requirements_not_met`；未公开作品先清空当前封面引用，再软删媒体。软删保留来源墓碑和对象文件。`cover`、`banner`、`screenshot` 的实际新增、字段修改、排序或软删，以及封面引用实际改变，均在同一事务刷新父作品 `updated_at`；普通 `body` 变更、无变化更新和仅增加现有封面的字段锁不推进作品时间。
@@ -164,6 +165,12 @@ flowchart TD
 ## 3. 数据库表关系与约束设计意图
 
 完整字段类型与索引定义以 `db/migrations/00001_init.sql` 为唯一事实来源。全部 7 张核心表均已接入相应读写路径：作品、资源、分流和外部引用用于离线入库，媒体用于上传、转存与公开查询，账号与会话用于管理员鉴权。
+
+作品（`works`）、资源发布项（`resource_releases`）、下载分流（`download_mirrors`）、媒体资产（`media_assets`）与外部来源引用（`external_source_refs`）采用数据库生成的 `BIGINT` 自增主键，内容关联使用同类型 ID。外部引用的 `entity_id` 按 `entity_type` 指向作品或发布项，由业务层维护归属；封面（`cover_media_id`）为可空 `BIGINT`，通过复合外键约束同作品归属。Go 中非空 ID 使用 `int64`，可空 ID 使用 `pgtype.Int8`，先检查 `Valid` 再读取数值，空值不以 `0` 代替。稳定导入键（`work_key`）、账号与会话主键保留 UUID，离线暂存库与 JSONL v1.0 契约保持独立。
+
+作品 URL 标识（`slug`）与内容主键分离：默认值固定为 8 位小写 Base36（`^[0-9a-z]{8}$`），不足 8 位左补零，空间为 `36^8 = 2,821,109,907,456`。导入首次创建按域前缀 `moonpsalms:work-slug:v1\0`、`work_key` 的 16 字节、依次大端编码的候选序号与拒绝采样序号计算 SHA-256，取前 8 字节为大端 `uint64`，仅采纳小于 `(MaxUint64 / 36^8) * 36^8` 的值再取模；拒绝尾区递增采样序号，生成稳定且无模偏的候选。每次导入先锁定 `work_key`，已有作品与软删墓碑始终沿用库内 slug，标题变化和重跑导入均不重新生成。后台省略或传入空白 slug 时，以安全随机源读取 8 字节并按相同拒绝采样规则生成短码；管理员显式创建或编辑的非空 slug 保留输入，不受 8 位格式约束。
+
+仅作品首次插入触发 `23505` 且约束名为 `works_slug_key` 时，自动 slug 路径才回滚整个事务并重新尝试，最多 8 次；导入依次使用候选序号 `0..7`，每次重开事务仍先锁 `work_key`，使同一导入身份的并发创建收敛为一部作品。显式 slug 冲突立即返回 409，其他唯一冲突、取消与连接错误按原错误路径返回。序列允许因回滚产生间隙，不承诺主键连续。取舍见 [ADR-011](./adr/011-use-bigint-ids-and-base36-work-slugs.md)。
 
 ```mermaid
 erDiagram

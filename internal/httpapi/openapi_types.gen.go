@@ -1070,22 +1070,34 @@ func (e ListPublicWorksParamsContentRating) Valid() bool {
 
 // AdminExternalRef defines model for AdminExternalRef.
 type AdminExternalRef struct {
-	CreatedAt          time.Time `json:"created_at"`
-	EntityId           string    `json:"entity_id"`
-	EntityType         string    `json:"entity_type"`
-	ExternalEntityKind string    `json:"external_entity_kind"`
-	ExternalId         string    `json:"external_id"`
-	Id                 string    `json:"id"`
-	Origin             string    `json:"origin"`
-	Source             string    `json:"source"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// EntityId Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	EntityId           string `json:"entity_id"`
+	EntityType         string `json:"entity_type"`
+	ExternalEntityKind string `json:"external_entity_kind"`
+	ExternalId         string `json:"external_id"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	Id        string    `json:"id"`
+	Origin    string    `json:"origin"`
+	Source    string    `json:"source"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // AdminMedia defines model for AdminMedia.
 type AdminMedia struct {
-	ContentType string           `json:"content_type"`
-	CreatedAt   time.Time        `json:"created_at"`
-	Height      *int32           `json:"height,omitempty"`
+	ContentType string    `json:"content_type"`
+	CreatedAt   time.Time `json:"created_at"`
+	Height      *int32    `json:"height,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	Id          string           `json:"id"`
 	Role        MediaRole        `json:"role"`
 	SafetyLevel MediaSafetyLevel `json:"safety_level"`
@@ -1094,7 +1106,11 @@ type AdminMedia struct {
 	UpdatedAt   time.Time        `json:"updated_at"`
 	Url         string           `json:"url"`
 	Width       *int32           `json:"width,omitempty"`
-	WorkId      string           `json:"work_id"`
+
+	// WorkId Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	WorkId string `json:"work_id"`
 }
 
 // AdminMirror defines model for AdminMirror.
@@ -1105,16 +1121,24 @@ type AdminMirror struct {
 	ExtractPassword   *string                      `json:"extract_password,omitempty"`
 	FileSizeBytes     *int64                       `json:"file_size_bytes,omitempty"`
 	Files             []DownloadFile               `json:"files"`
-	Id                string                       `json:"id"`
-	Imported          bool                         `json:"imported"`
-	IsRecommended     bool                         `json:"is_recommended"`
-	LockedFields      []string                     `json:"locked_fields"`
-	Note              *string                      `json:"note,omitempty"`
-	Provider          string                       `json:"provider"`
-	ReleaseId         string                       `json:"release_id"`
-	SortOrder         int32                        `json:"sort_order"`
-	UpdatedAt         time.Time                    `json:"updated_at"`
-	Url               *string                      `json:"url,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	Id            string   `json:"id"`
+	Imported      bool     `json:"imported"`
+	IsRecommended bool     `json:"is_recommended"`
+	LockedFields  []string `json:"locked_fields"`
+	Note          *string  `json:"note,omitempty"`
+	Provider      string   `json:"provider"`
+
+	// ReleaseId Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	ReleaseId string    `json:"release_id"`
+	SortOrder int32     `json:"sort_order"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Url       *string   `json:"url,omitempty"`
 }
 
 // AdminMirrorAvailabilityState defines model for AdminMirror.AvailabilityState.
@@ -1133,11 +1157,15 @@ type AdminOfficialLinkOrigin string
 
 // AdminRelease defines model for AdminRelease.
 type AdminRelease struct {
-	Censorship         AdminReleaseCensorship       `json:"censorship"`
-	CreatedAt          time.Time                    `json:"created_at"`
-	DisplayGroup       AdminReleaseDisplayGroup     `json:"display_group"`
-	EditionTags        []string                     `json:"edition_tags"`
-	GameVersion        *string                      `json:"game_version,omitempty"`
+	Censorship   AdminReleaseCensorship   `json:"censorship"`
+	CreatedAt    time.Time                `json:"created_at"`
+	DisplayGroup AdminReleaseDisplayGroup `json:"display_group"`
+	EditionTags  []string                 `json:"edition_tags"`
+	GameVersion  *string                  `json:"game_version,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	Id                 string                       `json:"id"`
 	Imported           bool                         `json:"imported"`
 	Languages          []string                     `json:"languages"`
@@ -1153,7 +1181,11 @@ type AdminRelease struct {
 	SortOrder          int32                        `json:"sort_order"`
 	Title              string                       `json:"title"`
 	UpdatedAt          time.Time                    `json:"updated_at"`
-	WorkId             string                       `json:"work_id"`
+
+	// WorkId Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	WorkId string `json:"work_id"`
 }
 
 // AdminReleaseCensorship defines model for AdminRelease.Censorship.
@@ -1186,15 +1218,23 @@ type AdminUserRole string
 
 // AdminWork defines model for AdminWork.
 type AdminWork struct {
-	Aliases          []string                  `json:"aliases"`
-	Channel          AdminWorkChannel          `json:"channel"`
-	Companies        []Company                 `json:"companies"`
-	ContentRating    AdminWorkContentRating    `json:"content_rating"`
-	Cover            *PublicMedia              `json:"cover,omitempty"`
-	CoverMediaId     *string                   `json:"cover_media_id,omitempty"`
-	CreatedAt        time.Time                 `json:"created_at"`
-	ExternalRefs     []AdminExternalRef        `json:"external_refs"`
-	FieldProvenance  map[string]any            `json:"field_provenance"`
+	Aliases       []string               `json:"aliases"`
+	Channel       AdminWorkChannel       `json:"channel"`
+	Companies     []Company              `json:"companies"`
+	ContentRating AdminWorkContentRating `json:"content_rating"`
+	Cover         *PublicMedia           `json:"cover,omitempty"`
+
+	// CoverMediaId Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	CoverMediaId    *string            `json:"cover_media_id,omitempty"`
+	CreatedAt       time.Time          `json:"created_at"`
+	ExternalRefs    []AdminExternalRef `json:"external_refs"`
+	FieldProvenance map[string]any     `json:"field_provenance"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	Id               string                    `json:"id"`
 	Intros           []LocalizedText           `json:"intros"`
 	LockedFields     []string                  `json:"locked_fields"`
@@ -1231,10 +1271,18 @@ type AdminWorkList struct {
 
 // AdminWorkSummary defines model for AdminWorkSummary.
 type AdminWorkSummary struct {
-	Channel          AdminWorkSummaryChannel          `json:"channel"`
-	ContentRating    AdminWorkSummaryContentRating    `json:"content_rating"`
-	Cover            *PublicMedia                     `json:"cover,omitempty"`
-	CoverMediaId     *string                          `json:"cover_media_id,omitempty"`
+	Channel       AdminWorkSummaryChannel       `json:"channel"`
+	ContentRating AdminWorkSummaryContentRating `json:"content_rating"`
+	Cover         *PublicMedia                  `json:"cover,omitempty"`
+
+	// CoverMediaId Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	CoverMediaId *string `json:"cover_media_id,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	Id               string                           `json:"id"`
 	PublicationState AdminWorkSummaryPublicationState `json:"publication_state"`
 	PublishedAt      *time.Time                       `json:"published_at,omitempty"`
@@ -1429,6 +1477,10 @@ type OrderRequest struct {
 type PublicMedia struct {
 	ContentType string `json:"content_type"`
 	Height      *int32 `json:"height,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	Id          string `json:"id"`
 	SafetyLevel string `json:"safety_level"`
 	Url         string `json:"url"`
@@ -1441,18 +1493,26 @@ type PublicMirror struct {
 	ExtractPassword *string        `json:"extract_password,omitempty"`
 	FileSizeBytes   *int64         `json:"file_size_bytes,omitempty"`
 	Files           []DownloadFile `json:"files"`
-	Id              string         `json:"id"`
-	IsRecommended   bool           `json:"is_recommended"`
-	Note            *string        `json:"note,omitempty"`
-	Provider        string         `json:"provider"`
-	Url             *string        `json:"url,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	Id            string  `json:"id"`
+	IsRecommended bool    `json:"is_recommended"`
+	Note          *string `json:"note,omitempty"`
+	Provider      string  `json:"provider"`
+	Url           *string `json:"url,omitempty"`
 }
 
 // PublicRelease defines model for PublicRelease.
 type PublicRelease struct {
-	Censorship         string         `json:"censorship"`
-	EditionTags        []string       `json:"edition_tags"`
-	GameVersion        *string        `json:"game_version,omitempty"`
+	Censorship  string   `json:"censorship"`
+	EditionTags []string `json:"edition_tags"`
+	GameVersion *string  `json:"game_version,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	Id                 string         `json:"id"`
 	Languages          []string       `json:"languages"`
 	LocalizationGroups []string       `json:"localization_groups"`
@@ -1562,12 +1622,16 @@ type WorkCreateContentRating string
 
 // WorkDetail defines model for WorkDetail.
 type WorkDetail struct {
-	Aliases       []string        `json:"aliases"`
-	Banner        *PublicMedia    `json:"banner,omitempty"`
-	Channel       string          `json:"channel"`
-	Companies     []Company       `json:"companies"`
-	ContentRating string          `json:"content_rating"`
-	Cover         *PublicMedia    `json:"cover,omitempty"`
+	Aliases       []string     `json:"aliases"`
+	Banner        *PublicMedia `json:"banner,omitempty"`
+	Channel       string       `json:"channel"`
+	Companies     []Company    `json:"companies"`
+	ContentRating string       `json:"content_rating"`
+	Cover         *PublicMedia `json:"cover,omitempty"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	Id            string          `json:"id"`
 	Intros        []LocalizedText `json:"intros"`
 	OfficialLinks []OfficialLink  `json:"official_links"`
@@ -1590,10 +1654,14 @@ type WorkListResponse struct {
 
 // WorkPatch defines model for WorkPatch.
 type WorkPatch struct {
-	Aliases       *[]string                 `json:"aliases,omitempty"`
-	Channel       *WorkPatchChannel         `json:"channel,omitempty"`
-	Companies     *[]Company                `json:"companies,omitempty"`
-	ContentRating *WorkPatchContentRating   `json:"content_rating,omitempty"`
+	Aliases       *[]string               `json:"aliases,omitempty"`
+	Channel       *WorkPatchChannel       `json:"channel,omitempty"`
+	Companies     *[]Company              `json:"companies,omitempty"`
+	ContentRating *WorkPatchContentRating `json:"content_rating,omitempty"`
+
+	// CoverMediaId Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
 	CoverMediaId  nullable.Nullable[string] `json:"cover_media_id,omitempty"`
 	Intros        *[]LocalizedText          `json:"intros,omitempty"`
 	OfficialLinks *[]AdminOfficialLink      `json:"official_links,omitempty"`
@@ -1615,11 +1683,15 @@ type WorkSummary struct {
 	Channel       string       `json:"channel"`
 	ContentRating string       `json:"content_rating"`
 	Cover         *PublicMedia `json:"cover,omitempty"`
-	Id            string       `json:"id"`
-	ReleaseDate   *string      `json:"release_date,omitempty"`
-	Slug          string       `json:"slug"`
-	Title         string       `json:"title"`
-	UpdatedAt     time.Time    `json:"updated_at"`
+
+	// Id Positive int64 decimal string (1..9223372036854775807), without leading zeros, signs or whitespace; serialized as a string to preserve precision.
+	//
+	// Example: 9007199254740993
+	Id          string    `json:"id"`
+	ReleaseDate *string   `json:"release_date,omitempty"`
+	Slug        string    `json:"slug"`
+	Title       string    `json:"title"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // AdminMediaSuccess defines model for AdminMediaSuccess.

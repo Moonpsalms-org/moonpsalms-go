@@ -49,7 +49,8 @@ export default defineConfig({
           { text: 'ADR-007 Go Gin 后端', link: '/adr/007-use-go-gin-for-backend-api' },
           { text: 'ADR-008 Next.js 前端', link: '/adr/008-use-nextjs-react-for-frontend' },
           { text: 'ADR-009 sqlc pgx 数据访问', link: '/adr/009-use-sqlc-pgx-for-data-access' },
-          { text: 'ADR-010 后端分层与导入契约', link: '/adr/010-backend-layered-architecture-and-import-contract' }
+          { text: 'ADR-010 后端分层与导入契约', link: '/adr/010-backend-layered-architecture-and-import-contract' },
+          { text: 'ADR-011 BIGINT 主键与作品短码', link: '/adr/011-use-bigint-ids-and-base36-work-slugs' }
         ]
       },
       {

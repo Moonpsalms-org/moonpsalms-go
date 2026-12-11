@@ -12,14 +12,14 @@ import (
 )
 
 func adminSummary(row store.Work) AdminWorkSummary {
-	return AdminWorkSummary{PublicWorkSummary: PublicWorkSummary{ID: row.ID.String(),
+	return AdminWorkSummary{PublicWorkSummary: PublicWorkSummary{ID: formatID(row.ID),
 		Slug:          row.Slug,
 		Channel:       row.Channel,
 		Title:         row.Title,
 		ContentRating: row.ContentRating,
 		ReleaseDate:   optionalValue(row.ReleaseDate.String, row.ReleaseDate.Valid),
 		UpdatedAt:     row.UpdatedAt.Time},
-		CoverMediaID:     optionalValue(row.CoverMediaID.String(), row.CoverMediaID.Valid),
+		CoverMediaID:     optionalID(row.CoverMediaID),
 		PublicationState: row.PublicationState,
 		PublishedAt:      optionalValue(row.PublishedAt.Time, row.PublishedAt.Valid)}
 }
@@ -46,7 +46,7 @@ func adminWork(row store.Work) (AdminWork, error) {
 	return result, nil
 }
 func adminRelease(row store.ResourceRelease) AdminRelease {
-	return AdminRelease{ID: row.ID.String(),
+	return AdminRelease{ID: formatID(row.ID),
 		Title:              row.Title,
 		ResourceRole:       row.ResourceRole,
 		LocalizationType:   row.LocalizationType,
@@ -58,7 +58,7 @@ func adminRelease(row store.ResourceRelease) AdminRelease {
 		GameVersion:        optionalValue(row.GameVersion.String, row.GameVersion.Valid),
 		Notes:              optionalValue(row.Notes.String, row.Notes.Valid),
 		DisplayGroup:       row.DisplayGroup,
-		WorkID:             row.WorkID.String(),
+		WorkID:             formatID(row.WorkID),
 		PublicationState:   row.PublicationState,
 		PublishedAt:        optionalValue(row.PublishedAt.Time, row.PublishedAt.Valid),
 		LockedFields:       array(row.LockedFields),
@@ -69,7 +69,7 @@ func adminRelease(row store.ResourceRelease) AdminRelease {
 		UpdatedAt:          row.UpdatedAt.Time}
 }
 func adminMirror(row store.DownloadMirror) (AdminMirror, error) {
-	result := AdminMirror{PublicMirror: PublicMirror{ID: row.ID.String(),
+	result := AdminMirror{PublicMirror: PublicMirror{ID: formatID(row.ID),
 		Provider:        row.Provider,
 		URL:             optionalValue(row.Url.String, row.Url.Valid),
 		ExtractCode:     optionalValue(row.ExtractCode.String, row.ExtractCode.Valid),
@@ -77,7 +77,7 @@ func adminMirror(row store.DownloadMirror) (AdminMirror, error) {
 		Note:            optionalValue(row.Note.String, row.Note.Valid),
 		FileSizeBytes:   optionalValue(row.FileSizeBytes.Int64, row.FileSizeBytes.Valid),
 		IsRecommended:   row.IsRecommended},
-		ReleaseID:         row.ReleaseID.String(),
+		ReleaseID:         formatID(row.ReleaseID),
 		AvailabilityState: row.AvailabilityState,
 		LockedFields:      array(row.LockedFields),
 		Imported:          row.SourceKey.Valid,
@@ -145,7 +145,7 @@ func (s *Service) ListAdminWorks(ctx context.Context, filter AdminWorkFilter) (A
 		for _, row := range rows {
 			item := adminSummary(row)
 			if row.CoverMediaID.Valid {
-				asset, err := q.GetManagedMedia(ctx, row.CoverMediaID)
+				asset, err := q.GetManagedMedia(ctx, row.CoverMediaID.Int64)
 				if err != nil && err != pgx.ErrNoRows {
 					return err
 				}
@@ -195,7 +195,7 @@ func loadAdminWork(ctx context.Context, q *store.Queries, row store.Work) (Admin
 	}
 	for _, asset := range media {
 		result.Media = append(result.Media, managedMedia(asset))
-		if asset.ID == row.CoverMediaID {
+		if row.CoverMediaID.Valid && asset.ID == row.CoverMediaID.Int64 {
 			v := publicMedia(asset)
 			result.Cover = &v
 		}
@@ -226,9 +226,9 @@ func loadAdminWork(ctx context.Context, q *store.Queries, row store.Work) (Admin
 		return AdminWork{}, err
 	}
 	for _, r := range refs {
-		result.ExternalRefs = append(result.ExternalRefs, AdminExternalRef{ID: r.ID.String(),
+		result.ExternalRefs = append(result.ExternalRefs, AdminExternalRef{ID: formatID(r.ID),
 			EntityType:         r.EntityType,
-			EntityID:           r.EntityID.String(),
+			EntityID:           formatID(r.EntityID),
 			Source:             r.Source,
 			ExternalEntityKind: r.ExternalEntityKind,
 			ExternalID:         r.ExternalID,

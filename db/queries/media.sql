@@ -18,9 +18,9 @@ INSERT INTO media_assets (work_id,role,storage_key,content_type,size_bytes,width
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *;
 
 -- name: BindWorkCover :exec
-UPDATE works SET cover_media_id=sqlc.narg(cover_id)::uuid,
+UPDATE works SET cover_media_id=sqlc.narg(cover_id)::bigint,
  locked_fields=CASE WHEN sqlc.arg(lock_cover)::boolean AND NOT ('cover_media_id'=ANY(locked_fields)) THEN array_append(locked_fields,'cover_media_id') ELSE locked_fields END,
- updated_at=CASE WHEN cover_media_id IS DISTINCT FROM sqlc.narg(cover_id)::uuid THEN NOW() ELSE updated_at END WHERE id=sqlc.arg(work_id);
+ updated_at=CASE WHEN cover_media_id IS DISTINCT FROM sqlc.narg(cover_id)::bigint THEN NOW() ELSE updated_at END WHERE id=sqlc.arg(work_id);
 
 -- name: TouchMediaWork :exec
 UPDATE works SET updated_at=NOW() WHERE id=$1;

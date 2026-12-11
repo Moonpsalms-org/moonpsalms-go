@@ -28,12 +28,12 @@ func TestPublicationHandlersAndErrorContracts(t *testing.T) {
 		{"missing requirements", "publish", &works.PublishRequirementsError{Missing: []string{"cover", "active_mirror"}}, 422, "publish_requirements_not_met"},
 		{"publish not found", "publish", works.ErrNotFound, 404, "not_found"},
 		{"takedown not found", "takedown", works.ErrNotFound, 404, "not_found"},
-		{"invalid id", "takedown", &works.ValidationError{Field: "id", Message: "must be a UUID"}, 400, "invalid_request"},
+		{"invalid id", "takedown", &works.ValidationError{Field: "id", Message: "must be a positive integer"}, 400, "invalid_request"},
 		{"publish database error", "publish", errors.New("private database detail"), 500, "internal_error"},
 		{"takedown database error", "takedown", errors.New("private database detail"), 500, "internal_error"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			const workID = "00000000-0000-4000-8000-000000000001"
+			const workID = "9007199254740991"
 			called := false
 			fn := func(ctx context.Context, id string) (works.AdminWork, error) {
 				called = true
@@ -87,7 +87,7 @@ func TestPublicationHandlersAndErrorContracts(t *testing.T) {
 }
 
 func TestPublicationAuthAndOriginGuards(t *testing.T) {
-	const workID = "00000000-0000-4000-8000-000000000001"
+	const workID = "9007199254740991"
 	for _, op := range []string{"publish", "takedown"} {
 		for _, tt := range []struct {
 			name       string

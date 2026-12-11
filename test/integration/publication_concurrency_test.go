@@ -289,7 +289,7 @@ func TestPublishVersusCoverDeleteAcrossIndependentConnections(t *testing.T) {
 		if !errors.Is(deleteErr, works.ErrPublishRequirementsNotMet) || !errors.As(deleteErr, &missing) || !slices.Equal(missing.Missing, []string{"cover"}) {
 			t.Fatalf("publish won, but delete_cover returned %v (want PublishRequirementsError cover)", deleteErr)
 		}
-		if !scalar[bool](t, pool, "SELECT publication_state='published' AND cover_media_id=$2::uuid FROM works WHERE id=$1", w.ID, coverID) ||
+		if !scalar[bool](t, pool, "SELECT publication_state='published' AND cover_media_id=$2::bigint FROM works WHERE id=$1", w.ID, coverID) ||
 			!scalar[bool](t, pool, "SELECT deleted_at IS NULL FROM media_assets WHERE id=$1", coverID) {
 			t.Fatal("published work lost its active cover after race")
 		}

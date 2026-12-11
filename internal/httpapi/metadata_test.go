@@ -25,7 +25,7 @@ func (f metadataFetchFunc) Fetch(ctx context.Context, source, id string) (metada
 	return f(ctx, source, id)
 }
 func TestMetadataHTTPContractsAndOrdering(t *testing.T) {
-	const validID = "00000000-0000-4000-8000-000000000001"
+	const validID = "9007199254740993"
 	for _, tt := range []struct {
 		name, body, pathID, origin       string
 		noCookie, nilService, nilFetcher bool
@@ -37,6 +37,12 @@ func TestMetadataHTTPContractsAndOrdering(t *testing.T) {
 		{name: "preview", body: `{"source":"VNDB","external_id":"V1"}`, status: 200},
 		{name: "apply", body: `{"source":"vndb","external_id":"v1","apply":true}`, status: 200},
 		{name: "invalid path before body", pathID: "bad", body: `invalid`, status: 404, code: "not_found"},
+		{name: "zero ID", pathID: "0", status: 404, code: "not_found"},
+		{name: "negative ID", pathID: "-1", status: 404, code: "not_found"},
+		{name: "signed ID", pathID: "+1", status: 404, code: "not_found"},
+		{name: "leading zero ID", pathID: "01", status: 404, code: "not_found"},
+		{name: "overflow ID", pathID: "9223372036854775808", status: 404, code: "not_found"},
+		{name: "UUID ID", pathID: "00000000-0000-4000-8000-000000000001", status: 404, code: "not_found"},
 		{name: "missing source", body: `{"external_id":"v1"}`, status: 400, code: "invalid_request"},
 		{name: "missing external_id", body: `{"source":"vndb"}`, status: 400, code: "invalid_request"},
 		{name: "non-object body", body: `[]`, status: 400, code: "invalid_request"},
@@ -176,7 +182,7 @@ func TestMetadataFillFailureAfterFetch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest("POST", "/api/admin/works/00000000-0000-4000-8000-000000000001/metadata-fill", strings.NewReader(`{"source":"vndb","external_id":"v1","apply":true}`))
+	req := httptest.NewRequest("POST", "/api/admin/works/9007199254740991/metadata-fill", strings.NewReader(`{"source":"vndb","external_id":"v1","apply":true}`))
 	req.Header.Set("Origin", "https://admin.example.test")
 	req.AddCookie(&http.Cookie{Name: httpapi.SessionCookieName, Value: "token"})
 	res := httptest.NewRecorder()

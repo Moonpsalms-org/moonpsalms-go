@@ -221,9 +221,12 @@ func TestAdminChildrenPatchOrderingAndGuards(t *testing.T) {
 		{"missing", []string{r.ID}},
 		{"extra", []string{r.ID, r2.ID, otherRelease.ID}},
 		{"duplicate", []string{r.ID, r.ID}},
-		{"uppercase duplicate", []string{r.ID, strings.ToUpper(r.ID)}},
+		{"leading zero", []string{r.ID, "0" + r2.ID}},
+		{"signed", []string{r.ID, "+" + r2.ID}},
+		{"UUID", []string{r.ID, "00000000-0000-4000-8000-000000000001"}},
+		{"overflow", []string{r.ID, "9223372036854775808"}},
 		{"cross-work release", []string{r.ID, otherRelease.ID}},
-		{"wrong entity ID", []string{r.ID, m.ID}},
+		{"unknown release", []string{r.ID, "9223372036854775807"}},
 	} {
 		t.Run("bad_release_order/"+tt.name, func(t *testing.T) {
 			if err = s.ReorderReleases(t.Context(), w.ID, tt.ids); !errors.Is(err, works.ErrInvalidRequest) {
@@ -238,7 +241,10 @@ func TestAdminChildrenPatchOrderingAndGuards(t *testing.T) {
 		{"missing", []string{m.ID}},
 		{"extra", []string{m.ID, m2.ID, otherMirror.ID}},
 		{"duplicate", []string{m.ID, m.ID}},
-		{"uppercase duplicate", []string{m.ID, strings.ToUpper(m.ID)}},
+		{"leading zero", []string{m.ID, "0" + m2.ID}},
+		{"signed", []string{m.ID, "+" + m2.ID}},
+		{"UUID", []string{m.ID, "00000000-0000-4000-8000-000000000001"}},
+		{"overflow", []string{m.ID, "9223372036854775808"}},
 		{"cross-work mirror", []string{m.ID, otherMirror.ID}},
 	} {
 		t.Run("bad_mirror_order/"+tt.name, func(t *testing.T) {

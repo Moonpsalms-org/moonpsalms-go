@@ -42,9 +42,13 @@ func publicationMissing(work store.Work, cover bool, releases, mirrors int64) []
 // publishLockedWork requires the caller's parent FOR UPDATE lock and never
 // opens a transaction. All eligibility checks and the transition share it.
 func publishLockedWork(ctx context.Context, q *store.Queries, work store.Work) (store.Work, error) {
-	cover, err := q.HasValidCover(ctx, store.HasValidCoverParams{WorkID: work.ID, ID: work.CoverMediaID})
-	if err != nil {
-		return store.Work{}, err
+	cover := false
+	if work.CoverMediaID.Valid {
+		var err error
+		cover, err = q.HasValidCover(ctx, store.HasValidCoverParams{WorkID: work.ID, ID: work.CoverMediaID.Int64})
+		if err != nil {
+			return store.Work{}, err
+		}
 	}
 	releases, err := q.CountPublishedReleases(ctx, work.ID)
 	if err != nil {

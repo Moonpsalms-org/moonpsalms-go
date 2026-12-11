@@ -151,9 +151,9 @@ func TestMetadataFillPlanProtectsBlanksLocksAndRating(t *testing.T) {
 	service := NewService(nil)
 	for _, apply := range []bool{false, true} {
 		if _, err := service.FillWorkMetadata(t.Context(), "invalid", MetadataFillInput{Source: "vndb", Apply: apply}); !errors.Is(err, ErrNotFound) {
-			t.Fatalf("invalid UUID: %v", err)
+			t.Fatalf("invalid work ID: %v", err)
 		}
-		if _, err := service.FillWorkMetadata(t.Context(), "00000000-0000-4000-8000-000000000001", MetadataFillInput{Source: "other", Apply: apply}); !errors.Is(err, ErrInvalidRequest) {
+		if _, err := service.FillWorkMetadata(t.Context(), "9007199254740991", MetadataFillInput{Source: "other", Apply: apply}); !errors.Is(err, ErrInvalidRequest) {
 			t.Fatalf("invalid source: %v", err)
 		}
 	}

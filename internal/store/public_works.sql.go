@@ -76,7 +76,7 @@ WHERE r.work_id = $1 AND r.publication_state = 'published' AND r.deleted_at IS N
 ORDER BY m.sort_order ASC, m.created_at ASC, m.id ASC
 `
 
-func (q *Queries) ListPublicMirrors(ctx context.Context, workID pgtype.UUID) ([]DownloadMirror, error) {
+func (q *Queries) ListPublicMirrors(ctx context.Context, workID int64) ([]DownloadMirror, error) {
 	rows, err := q.db.Query(ctx, listPublicMirrors, workID)
 	if err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ WHERE work_id = $1 AND publication_state = 'published' AND deleted_at IS NULL
 ORDER BY sort_order ASC, created_at ASC, id ASC
 `
 
-func (q *Queries) ListPublicReleases(ctx context.Context, workID pgtype.UUID) ([]ResourceRelease, error) {
+func (q *Queries) ListPublicReleases(ctx context.Context, workID int64) ([]ResourceRelease, error) {
 	rows, err := q.db.Query(ctx, listPublicReleases, workID)
 	if err != nil {
 		return nil, err
@@ -168,7 +168,7 @@ WHERE work_id = $1 AND deleted_at IS NULL
 ORDER BY sort_order ASC, created_at ASC, id ASC
 `
 
-func (q *Queries) ListPublicWorkMedia(ctx context.Context, workID pgtype.UUID) ([]MediaAsset, error) {
+func (q *Queries) ListPublicWorkMedia(ctx context.Context, workID int64) ([]MediaAsset, error) {
 	rows, err := q.db.Query(ctx, listPublicWorkMedia, workID)
 	if err != nil {
 		return nil, err
@@ -231,14 +231,14 @@ type ListPublicWorksParams struct {
 }
 
 type ListPublicWorksRow struct {
-	ID               pgtype.UUID
+	ID               int64
 	Slug             string
 	Channel          string
 	Title            string
 	ContentRating    string
 	ReleaseDate      pgtype.Text
 	UpdatedAt        pgtype.Timestamptz
-	CoverID          pgtype.UUID
+	CoverID          pgtype.Int8
 	CoverStorageKey  pgtype.Text
 	CoverContentType pgtype.Text
 	CoverWidth       pgtype.Int4

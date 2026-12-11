@@ -131,10 +131,10 @@ func normalizedText(v *string) pgtype.Text {
 	s := strings.TrimSpace(*v)
 	return pgtype.Text{String: s, Valid: s != ""}
 }
-func adminID(raw string) (pgtype.UUID, error) {
+func adminID(raw string) (int64, error) {
 	id, err := mediaID(raw)
 	if err != nil {
-		return id, invalid("id", "must be a UUID")
+		return id, invalid("id", "must be a positive integer")
 	}
 	return id, nil
 }

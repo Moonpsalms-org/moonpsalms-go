@@ -26,7 +26,7 @@ RETURNING id, release_id, provider, source_key, url, files, extract_code, extrac
 `
 
 type CreateImportedMirrorParams struct {
-	ReleaseID pgtype.UUID
+	ReleaseID int64
 	Provider  string
 	SourceKey pgtype.Text
 	Files     []byte
@@ -117,7 +117,7 @@ WHERE id = $2
 
 type UpdateImportedMirrorParams struct {
 	Files []byte
-	ID    pgtype.UUID
+	ID    int64
 }
 
 func (q *Queries) UpdateImportedMirror(ctx context.Context, arg UpdateImportedMirrorParams) (int64, error) {

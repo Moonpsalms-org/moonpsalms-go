@@ -12,15 +12,15 @@ import (
 )
 
 const bindWorkCover = `-- name: BindWorkCover :exec
-UPDATE works SET cover_media_id=$1::uuid,
+UPDATE works SET cover_media_id=$1::bigint,
  locked_fields=CASE WHEN $2::boolean AND NOT ('cover_media_id'=ANY(locked_fields)) THEN array_append(locked_fields,'cover_media_id') ELSE locked_fields END,
- updated_at=CASE WHEN cover_media_id IS DISTINCT FROM $1::uuid THEN NOW() ELSE updated_at END WHERE id=$3
+ updated_at=CASE WHEN cover_media_id IS DISTINCT FROM $1::bigint THEN NOW() ELSE updated_at END WHERE id=$3
 `
 
 type BindWorkCoverParams struct {
-	CoverID   pgtype.UUID
+	CoverID   pgtype.Int8
 	LockCover bool
-	WorkID    pgtype.UUID
+	WorkID    int64
 }
 
 func (q *Queries) BindWorkCover(ctx context.Context, arg BindWorkCoverParams) error {
@@ -33,7 +33,7 @@ SELECT id, work_id, role, storage_key, content_type, size_bytes, width, height, 
 `
 
 type FindMediaSourceParams struct {
-	WorkID    pgtype.UUID
+	WorkID    int64
 	SourceUrl pgtype.Text
 }
 
@@ -66,7 +66,7 @@ const getManagedMedia = `-- name: GetManagedMedia :one
 SELECT id, work_id, role, storage_key, content_type, size_bytes, width, height, sha256, safety_level, origin, source_url, source_provider, sort_order, created_at, updated_at, deleted_at FROM media_assets WHERE id=$1 AND deleted_at IS NULL
 `
 
-func (q *Queries) GetManagedMedia(ctx context.Context, id pgtype.UUID) (MediaAsset, error) {
+func (q *Queries) GetManagedMedia(ctx context.Context, id int64) (MediaAsset, error) {
 	row := q.db.QueryRow(ctx, getManagedMedia, id)
 	var i MediaAsset
 	err := row.Scan(
@@ -96,8 +96,8 @@ SELECT EXISTS (SELECT 1 FROM media_assets WHERE work_id=$1 AND id=$2 AND deleted
 `
 
 type HasValidCoverParams struct {
-	WorkID pgtype.UUID
-	ID     pgtype.UUID
+	WorkID int64
+	ID     int64
 }
 
 func (q *Queries) HasValidCover(ctx context.Context, arg HasValidCoverParams) (bool, error) {
@@ -113,7 +113,7 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, work_id, role,
 `
 
 type InsertMediaParams struct {
-	WorkID         pgtype.UUID
+	WorkID         int64
 	Role           string
 	StorageKey     string
 	ContentType    string
@@ -171,7 +171,7 @@ const lockMediaWork = `-- name: LockMediaWork :one
 SELECT id, work_key, slug, channel, title, titles, aliases, intros, release_date, companies, official_links, cover_media_id, content_rating, publication_state, locked_fields, field_provenance, last_import_hash, published_at, created_at, updated_at, deleted_at FROM works WHERE id=$1 AND deleted_at IS NULL FOR UPDATE
 `
 
-func (q *Queries) LockMediaWork(ctx context.Context, id pgtype.UUID) (Work, error) {
+func (q *Queries) LockMediaWork(ctx context.Context, id int64) (Work, error) {
 	row := q.db.QueryRow(ctx, lockMediaWork, id)
 	var i Work
 	err := row.Scan(
@@ -215,7 +215,7 @@ const softDeleteMedia = `-- name: SoftDeleteMedia :exec
 UPDATE media_assets SET deleted_at=NOW(),updated_at=NOW() WHERE id=$1
 `
 
-func (q *Queries) SoftDeleteMedia(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) SoftDeleteMedia(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, softDeleteMedia, id)
 	return err
 }
@@ -224,7 +224,7 @@ const touchMediaWork = `-- name: TouchMediaWork :exec
 UPDATE works SET updated_at=NOW() WHERE id=$1
 `
 
-func (q *Queries) TouchMediaWork(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) TouchMediaWork(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, touchMediaWork, id)
 	return err
 }
@@ -234,7 +234,7 @@ UPDATE media_assets SET safety_level=$2,sort_order=$3,updated_at=NOW() WHERE id=
 `
 
 type UpdateManagedMediaParams struct {
-	ID          pgtype.UUID
+	ID          int64
 	SafetyLevel string
 	SortOrder   int32
 }

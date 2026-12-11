@@ -46,13 +46,13 @@ func (s *Service) ListPublicWorks(ctx context.Context, filter PublicWorkFilter) 
 		}
 		for _, row := range rows {
 			item := PublicWorkSummary{
-				ID: row.ID.String(), Slug: row.Slug, Channel: row.Channel, Title: row.Title,
+				ID: formatID(row.ID), Slug: row.Slug, Channel: row.Channel, Title: row.Title,
 				ContentRating: row.ContentRating, UpdatedAt: row.UpdatedAt.Time,
 				ReleaseDate: optionalValue(row.ReleaseDate.String, row.ReleaseDate.Valid),
 			}
 			if row.CoverID.Valid {
 				item.Cover = &PublicMedia{
-					ID: row.CoverID.String(), StorageKey: row.CoverStorageKey.String,
+					ID: formatID(row.CoverID.Int64), StorageKey: row.CoverStorageKey.String,
 					ContentType: row.CoverContentType.String, SafetyLevel: row.CoverSafetyLevel.String,
 					Width:  optionalValue(row.CoverWidth.Int32, row.CoverWidth.Valid),
 					Height: optionalValue(row.CoverHeight.Int32, row.CoverHeight.Valid),
@@ -92,7 +92,7 @@ func (s *Service) GetPublicWorkBySlug(ctx context.Context, slug string) (PublicW
 		}
 		for _, asset := range media {
 			value := publicMedia(asset)
-			if asset.ID == row.CoverMediaID {
+			if row.CoverMediaID.Valid && asset.ID == row.CoverMediaID.Int64 {
 				result.Cover = &value
 			}
 			switch asset.Role {
@@ -141,7 +141,7 @@ func optionalValue[T any](value T, valid bool) *T {
 
 func publicMedia(row store.MediaAsset) PublicMedia {
 	return PublicMedia{
-		ID: row.ID.String(), StorageKey: row.StorageKey,
+		ID: formatID(row.ID), StorageKey: row.StorageKey,
 		ContentType: row.ContentType, SafetyLevel: row.SafetyLevel,
 		Width:  optionalValue(row.Width.Int32, row.Width.Valid),
 		Height: optionalValue(row.Height.Int32, row.Height.Valid),
@@ -151,7 +151,7 @@ func publicMedia(row store.MediaAsset) PublicMedia {
 func publicWork(row store.Work) (PublicWork, error) {
 	work := PublicWork{
 		PublicWorkSummary: PublicWorkSummary{
-			ID: row.ID.String(), Slug: row.Slug, Channel: row.Channel, Title: row.Title,
+			ID: formatID(row.ID), Slug: row.Slug, Channel: row.Channel, Title: row.Title,
 			ContentRating: row.ContentRating, UpdatedAt: row.UpdatedAt.Time,
 			ReleaseDate: optionalValue(row.ReleaseDate.String, row.ReleaseDate.Valid),
 		},
@@ -175,10 +175,10 @@ func publicWork(row store.Work) (PublicWork, error) {
 }
 
 func publicReleaseGroups(releases []store.ResourceRelease, mirrors []store.DownloadMirror) ([]PublicReleaseGroup, error) {
-	byRelease := make(map[pgtype.UUID][]PublicMirror)
+	byRelease := make(map[int64][]PublicMirror)
 	for _, row := range mirrors {
 		mirror := PublicMirror{
-			ID: row.ID.String(), Provider: row.Provider, IsRecommended: row.IsRecommended,
+			ID: formatID(row.ID), Provider: row.Provider, IsRecommended: row.IsRecommended,
 			URL:             optionalValue(row.Url.String, row.Url.Valid),
 			ExtractCode:     optionalValue(row.ExtractCode.String, row.ExtractCode.Valid),
 			ExtractPassword: optionalValue(row.ExtractPassword.String, row.ExtractPassword.Valid),
@@ -197,7 +197,7 @@ func publicReleaseGroups(releases []store.ResourceRelease, mirrors []store.Downl
 			continue
 		}
 		release := PublicRelease{
-			ID: row.ID.String(), Title: row.Title, ResourceRole: row.ResourceRole,
+			ID: formatID(row.ID), Title: row.Title, ResourceRole: row.ResourceRole,
 			LocalizationType: row.LocalizationType, Platform: row.Platform, Censorship: row.Censorship,
 			Languages: row.Languages, LocalizationGroups: row.LocalizationGroups, EditionTags: row.EditionTags,
 			GameVersion: optionalValue(row.GameVersion.String, row.GameVersion.Valid),

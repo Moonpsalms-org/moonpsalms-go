@@ -39,126 +39,139 @@ func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (Impo
 		return ImportResult{}, err
 	}
 
-	result := ImportResult{}
-	err = store.WithTx(ctx, s.pool, func(q *store.Queries) error {
-		work, created, err := lockOrCreateImportedWork(ctx, q, key, a, fields)
-		if err != nil {
-			return err
+	for attempt := uint32(0); attempt < slugAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return ImportResult{}, err
 		}
+		result := ImportResult{}
+		err = store.WithTx(ctx, s.pool, func(q *store.Queries) error {
+			work, created, err := lockOrCreateImportedWork(ctx, q, key, a, fields, attempt)
+			if err != nil {
+				return err
+			}
 
-		result.WorkID = work.ID.String()
-		if work.DeletedAt.Valid {
-			result.Status = "skipped_tombstone"
-			result.Skipped = append(result.Skipped, ImportSkip{
-				Entity: "work",
-				Key:    a.WorkKey,
-				Reason: "soft_deleted",
-			})
-			return nil
-		}
+			result.WorkID = formatID(work.ID)
+			if work.DeletedAt.Valid {
+				result.Status = "skipped_tombstone"
+				result.Skipped = append(result.Skipped, ImportSkip{
+					Entity: "work",
+					Key:    a.WorkKey,
+					Reason: "soft_deleted",
+				})
+				return nil
+			}
 
-		if err := ensureWorkExternalIdentities(ctx, q, work.ID, a.ExternalRefs); err != nil {
-			return err
-		}
+			if err := ensureWorkExternalIdentities(ctx, q, work.ID, a.ExternalRefs); err != nil {
+				return err
+			}
 
-		changed := false
-		if !created {
-			links := work.OfficialLinks
-			if !IsLocked(work.LockedFields, WorkFieldOfficialLinks) {
-				links, err = mergeLinks(work.OfficialLinks, a.OfficialLinks)
+			changed := false
+			if !created {
+				links := work.OfficialLinks
+				if !IsLocked(work.LockedFields, WorkFieldOfficialLinks) {
+					links, err = mergeLinks(work.OfficialLinks, a.OfficialLinks)
+					if err != nil {
+						return err
+					}
+				}
+				provenance, err := mergeProvenance(work.FieldProvenance, a.FieldProvenance, work.LockedFields)
 				if err != nil {
 					return err
 				}
+				params := store.UpdateImportedWorkParams{
+					ID:              work.ID,
+					Title:           a.Title,
+					Titles:          fields.titles,
+					Aliases:         a.Aliases,
+					Intros:          fields.intros,
+					ReleaseDate:     nullable(a.ReleaseDate),
+					Companies:       fields.companies,
+					OfficialLinks:   links,
+					ContentRating:   a.ContentRating,
+					FieldProvenance: provenance,
+					LastImportHash:  text(a.ContentHash),
+				}
+				if IsLocked(work.LockedFields, WorkFieldTitle) {
+					params.Title = work.Title
+				}
+				if IsLocked(work.LockedFields, WorkFieldTitles) {
+					params.Titles = work.Titles
+				}
+				if IsLocked(work.LockedFields, WorkFieldAliases) {
+					params.Aliases = work.Aliases
+				}
+				if IsLocked(work.LockedFields, WorkFieldIntros) {
+					params.Intros = work.Intros
+				}
+				if IsLocked(work.LockedFields, WorkFieldReleaseDate) {
+					params.ReleaseDate = work.ReleaseDate
+				}
+				if IsLocked(work.LockedFields, WorkFieldCompanies) {
+					params.Companies = work.Companies
+				}
+				if IsLocked(work.LockedFields, WorkFieldContentRating) {
+					params.ContentRating = work.ContentRating
+				}
+				affected, err := q.UpdateImportedWork(ctx, params)
+				if err != nil {
+					return err
+				}
+				if affected > 0 {
+					changed = true
+				} else if err := q.UpdateLastImportHash(ctx, store.UpdateLastImportHashParams{ID: work.ID, LastImportHash: text(a.ContentHash)}); err != nil {
+					return err
+				}
 			}
-			provenance, err := mergeProvenance(work.FieldProvenance, a.FieldProvenance, work.LockedFields)
+
+			refsChanged, err := syncImportedRefs(ctx, q, work.ID, a.ExternalRefs)
 			if err != nil {
 				return err
 			}
-			params := store.UpdateImportedWorkParams{
-				ID:              work.ID,
-				Title:           a.Title,
-				Titles:          fields.titles,
-				Aliases:         a.Aliases,
-				Intros:          fields.intros,
-				ReleaseDate:     nullable(a.ReleaseDate),
-				Companies:       fields.companies,
-				OfficialLinks:   links,
-				ContentRating:   a.ContentRating,
-				FieldProvenance: provenance,
-				LastImportHash:  text(a.ContentHash),
+			if refsChanged {
+				changed = true
 			}
-			if IsLocked(work.LockedFields, WorkFieldTitle) {
-				params.Title = work.Title
-			}
-			if IsLocked(work.LockedFields, WorkFieldTitles) {
-				params.Titles = work.Titles
-			}
-			if IsLocked(work.LockedFields, WorkFieldAliases) {
-				params.Aliases = work.Aliases
-			}
-			if IsLocked(work.LockedFields, WorkFieldIntros) {
-				params.Intros = work.Intros
-			}
-			if IsLocked(work.LockedFields, WorkFieldReleaseDate) {
-				params.ReleaseDate = work.ReleaseDate
-			}
-			if IsLocked(work.LockedFields, WorkFieldCompanies) {
-				params.Companies = work.Companies
-			}
+
+			// Locked content_rating is also the rating used to derive release censorship.
+			rating := a.ContentRating
 			if IsLocked(work.LockedFields, WorkFieldContentRating) {
-				params.ContentRating = work.ContentRating
+				rating = work.ContentRating
 			}
-			affected, err := q.UpdateImportedWork(ctx, params)
-			if err != nil {
-				return err
+			for index, release := range a.Releases {
+				releaseChanged, err := importRelease(ctx, q, work.ID, release, rating, int32(index), &result)
+				if err != nil {
+					return err
+				}
+				if releaseChanged {
+					changed = true
+				}
 			}
-			if affected > 0 {
-				changed = true
-			} else if err := q.UpdateLastImportHash(ctx, store.UpdateLastImportHashParams{ID: work.ID, LastImportHash: text(a.ContentHash)}); err != nil {
-				return err
-			}
-		}
 
-		refsChanged, err := syncImportedRefs(ctx, q, work.ID, a.ExternalRefs)
+			switch {
+			case created:
+				result.Status = "created"
+			case changed:
+				result.Status = "updated"
+			default:
+				result.Status = "unchanged"
+			}
+			return nil
+		})
+		var collision *slugCollisionError
+		if errors.As(err, &collision) {
+			continue
+		}
 		if err != nil {
-			return err
+			return ImportResult{}, importError(err)
 		}
-		if refsChanged {
-			changed = true
-		}
-
-		// Locked content_rating is also the rating used to derive release censorship.
-		rating := a.ContentRating
-		if IsLocked(work.LockedFields, WorkFieldContentRating) {
-			rating = work.ContentRating
-		}
-		for index, release := range a.Releases {
-			releaseChanged, err := importRelease(ctx, q, work.ID, release, rating, int32(index), &result)
-			if err != nil {
-				return err
-			}
-			if releaseChanged {
-				changed = true
-			}
-		}
-
-		switch {
-		case created:
-			result.Status = "created"
-		case changed:
-			result.Status = "updated"
-		default:
-			result.Status = "unchanged"
-		}
-		return nil
-	})
-	if err != nil {
-		return ImportResult{}, importError(err)
+		return result, nil
 	}
-	return result, nil
+	if err := ctx.Err(); err != nil {
+		return ImportResult{}, err
+	}
+	return ImportResult{}, fmt.Errorf("%w: automatic slug generation exhausted after %d attempts", ErrConflict, slugAttempts)
 }
 
-func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.UUID, a ImportAggregate, fields workJSON) (store.Work, bool, error) {
+func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.UUID, a ImportAggregate, fields workJSON, attempt uint32) (store.Work, bool, error) {
 	// Lock first so reruns avoid unnecessary INSERT ... ON CONFLICT probes.
 	work, err := q.LockWorkByKey(ctx, key)
 	if err == nil {
@@ -179,7 +192,7 @@ func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.
 
 	work, err = q.CreateImportedWork(ctx, store.CreateImportedWorkParams{
 		WorkKey:         key,
-		Slug:            importSlug(a.Title, a.WorkKey),
+		Slug:            importSlug(key.Bytes, attempt),
 		Channel:         a.Channel,
 		Title:           a.Title,
 		Titles:          fields.titles,
@@ -196,7 +209,7 @@ func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.
 		return work, true, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return store.Work{}, false, err
+		return store.Work{}, false, markSlugCollision(err)
 	}
 
 	// Concurrent transaction inserted the same work_key between lock and insert.
@@ -204,7 +217,7 @@ func lockOrCreateImportedWork(ctx context.Context, q *store.Queries, key pgtype.
 	return work, false, err
 }
 
-func ensureWorkExternalIdentities(ctx context.Context, q *store.Queries, workID pgtype.UUID, refs []ImportRef) error {
+func ensureWorkExternalIdentities(ctx context.Context, q *store.Queries, workID int64, refs []ImportRef) error {
 	for _, ref := range refs {
 		if ref.EntityKind != "work" {
 			continue
@@ -223,7 +236,7 @@ func ensureWorkExternalIdentities(ctx context.Context, q *store.Queries, workID 
 	return nil
 }
 
-func syncImportedRefs(ctx context.Context, q *store.Queries, workID pgtype.UUID, refs []ImportRef) (bool, error) {
+func syncImportedRefs(ctx context.Context, q *store.Queries, workID int64, refs []ImportRef) (bool, error) {
 	if refs == nil {
 		refs = []ImportRef{}
 	}
@@ -256,7 +269,7 @@ func syncImportedRefs(ctx context.Context, q *store.Queries, workID pgtype.UUID,
 	return changed, nil
 }
 
-func importRelease(ctx context.Context, q *store.Queries, workID pgtype.UUID, r ImportRelease, rating string, order int32, result *ImportResult) (bool, error) {
+func importRelease(ctx context.Context, q *store.Queries, workID int64, r ImportRelease, rating string, order int32, result *ImportResult) (bool, error) {
 	release, err := q.GetReleaseByKey(ctx, text(r.ReleaseKey))
 	changed := false
 	switch {
@@ -329,7 +342,7 @@ func importRelease(ctx context.Context, q *store.Queries, workID pgtype.UUID, r 
 	return changed, nil
 }
 
-func importMirror(ctx context.Context, q *store.Queries, releaseID pgtype.UUID, m ImportMirror, order int32, result *ImportResult) (bool, error) {
+func importMirror(ctx context.Context, q *store.Queries, releaseID int64, m ImportMirror, order int32, result *ImportResult) (bool, error) {
 	files, err := json.Marshal(m.Files)
 	if err != nil {
 		return false, err

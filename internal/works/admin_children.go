@@ -382,16 +382,16 @@ func (s *Service) DeleteMirror(ctx context.Context, raw string) error {
 	})
 }
 
-func permutation(raw []string, current map[pgtype.UUID]int32) ([]pgtype.UUID, error) {
+func permutation(raw []string, current map[int64]int32) ([]int64, error) {
 	if len(raw) != len(current) {
 		return nil, invalid("ids", "must include every current child exactly once")
 	}
-	result := make([]pgtype.UUID, 0, len(raw))
-	seen := map[pgtype.UUID]bool{}
+	result := make([]int64, 0, len(raw))
+	seen := map[int64]bool{}
 	for _, value := range raw {
 		id, err := adminID(value)
 		if err != nil {
-			return nil, invalid("ids", "must contain UUIDs")
+			return nil, invalid("ids", "must contain positive integers")
 		}
 		if _, ok := current[id]; !ok || seen[id] {
 			return nil, invalid("ids", "must be a duplicate-free permutation")
@@ -416,7 +416,7 @@ func (s *Service) ReorderReleases(ctx context.Context, raw string, ids []string)
 		if err != nil {
 			return err
 		}
-		current := map[pgtype.UUID]int32{}
+		current := map[int64]int32{}
 		for _, r := range rows {
 			current[r.ID] = r.SortOrder
 		}
@@ -448,7 +448,7 @@ func (s *Service) ReorderMirrors(ctx context.Context, raw string, ids []string) 
 		if err != nil {
 			return err
 		}
-		current := map[pgtype.UUID]int32{}
+		current := map[int64]int32{}
 		for _, m := range rows {
 			if m.ReleaseID == r.ID {
 				current[m.ID] = m.SortOrder

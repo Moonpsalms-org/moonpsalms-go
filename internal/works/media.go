@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -37,12 +38,30 @@ type MediaUpdate struct {
 	SetAsCover  bool
 }
 
-func mediaID(raw string) (pgtype.UUID, error) {
-	var id pgtype.UUID
-	if err := id.Scan(raw); err != nil || !id.Valid {
-		return id, ErrInvalidMedia
+func mediaID(raw string) (int64, error) {
+	if raw == "" || raw[0] < '1' || raw[0] > '9' {
+		return 0, ErrInvalidMedia
+	}
+	for i := 1; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return 0, ErrInvalidMedia
+		}
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return 0, ErrInvalidMedia
 	}
 	return id, nil
+}
+
+func formatID(id int64) string { return strconv.FormatInt(id, 10) }
+
+func optionalID(id pgtype.Int8) *string {
+	if !id.Valid {
+		return nil
+	}
+	value := formatID(id.Int64)
+	return &value
 }
 func ValidMediaRole(role string) bool {
 	return slices.Contains([]string{"cover", "banner", "screenshot", "body"}, role)
@@ -64,7 +83,7 @@ func ValidateMediaInput(in MediaInput) error {
 }
 
 func managedMedia(row store.MediaAsset) ManagedMedia {
-	return ManagedMedia{PublicMedia: publicMedia(row), WorkID: row.WorkID.String(), Role: row.Role, SizeBytes: row.SizeBytes, SortOrder: row.SortOrder, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time}
+	return ManagedMedia{PublicMedia: publicMedia(row), WorkID: formatID(row.WorkID), Role: row.Role, SizeBytes: row.SizeBytes, SortOrder: row.SortOrder, CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time}
 }
 
 // RegisterImportedMedia preserves source tombstones and binds an unlocked,
@@ -120,14 +139,17 @@ func (s *Service) registerMedia(ctx context.Context, in MediaInput, imported boo
 		}
 		bind := !imported && in.SetAsCover
 		if imported && in.Role == "cover" && !IsLocked(work.LockedFields, WorkFieldCoverMediaID) {
-			valid, err := q.HasValidCover(ctx, store.HasValidCoverParams{WorkID: id, ID: work.CoverMediaID})
-			if err != nil {
-				return err
+			valid := false
+			if work.CoverMediaID.Valid {
+				valid, err = q.HasValidCover(ctx, store.HasValidCoverParams{WorkID: id, ID: work.CoverMediaID.Int64})
+				if err != nil {
+					return err
+				}
 			}
 			bind = !valid
 		}
 		if bind {
-			if err := q.BindWorkCover(ctx, store.BindWorkCoverParams{WorkID: id, CoverID: row.ID, LockCover: !imported}); err != nil {
+			if err := q.BindWorkCover(ctx, store.BindWorkCoverParams{WorkID: id, CoverID: pgtype.Int8{Int64: row.ID, Valid: true}, LockCover: !imported}); err != nil {
 				return err
 			}
 		}
@@ -225,11 +247,11 @@ func (s *Service) UpdateMedia(ctx context.Context, raw string, update MediaUpdat
 			}
 		}
 		if update.SetAsCover {
-			if err := q.BindWorkCover(ctx, store.BindWorkCoverParams{WorkID: work.ID, CoverID: id, LockCover: true}); err != nil {
+			if err := q.BindWorkCover(ctx, store.BindWorkCoverParams{WorkID: work.ID, CoverID: pgtype.Int8{Int64: id, Valid: true}, LockCover: true}); err != nil {
 				return err
 			}
 		}
-		if changed && (row.Role != "body" || work.CoverMediaID == id) {
+		if changed && (row.Role != "body" || (work.CoverMediaID.Valid && work.CoverMediaID.Int64 == id)) {
 			if err := q.TouchMediaWork(ctx, work.ID); err != nil {
 				return err
 			}
@@ -269,7 +291,7 @@ func (s *Service) DeleteMedia(ctx context.Context, raw string) error {
 		if err != nil {
 			return err
 		}
-		if work.CoverMediaID == id {
+		if work.CoverMediaID.Valid && work.CoverMediaID.Int64 == id {
 			if work.PublicationState == "published" {
 				return &PublishRequirementsError{Missing: []string{"cover"}}
 			}
@@ -280,7 +302,7 @@ func (s *Service) DeleteMedia(ctx context.Context, raw string) error {
 		if err := q.SoftDeleteMedia(ctx, id); err != nil {
 			return err
 		}
-		if row.Role != "body" || work.CoverMediaID == id {
+		if row.Role != "body" || (work.CoverMediaID.Valid && work.CoverMediaID.Int64 == id) {
 			return q.TouchMediaWork(ctx, work.ID)
 		}
 		return nil

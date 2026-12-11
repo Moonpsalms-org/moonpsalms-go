@@ -7,8 +7,6 @@ package store
 
 import (
 	"context"
-
-	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteStaleImportedRefs = `-- name: DeleteStaleImportedRefs :execrows
@@ -27,7 +25,7 @@ WHERE r.entity_type = 'work'
 `
 
 type DeleteStaleImportedRefsParams struct {
-	EntityID pgtype.UUID
+	EntityID int64
 	Refs     []byte
 }
 
@@ -53,9 +51,9 @@ type FindWorkIdentityParams struct {
 	ExternalID string
 }
 
-func (q *Queries) FindWorkIdentity(ctx context.Context, arg FindWorkIdentityParams) (pgtype.UUID, error) {
+func (q *Queries) FindWorkIdentity(ctx context.Context, arg FindWorkIdentityParams) (int64, error) {
 	row := q.db.QueryRow(ctx, findWorkIdentity, arg.Source, arg.ExternalID)
-	var entity_id pgtype.UUID
+	var entity_id int64
 	err := row.Scan(&entity_id)
 	return entity_id, err
 }
@@ -73,7 +71,7 @@ ON CONFLICT (entity_type, entity_id, source, external_entity_kind, external_id) 
 `
 
 type InsertImportedRefParams struct {
-	EntityID           pgtype.UUID
+	EntityID           int64
 	Source             string
 	ExternalEntityKind string
 	ExternalID         string

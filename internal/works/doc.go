@@ -1,6 +1,13 @@
 // Package works owns public catalog reads, domain rules, and transactional write
 // paths for works, resource releases, download mirrors, and external references.
 //
+// Content IDs cross the package boundary as canonical positive decimal int64
+// strings, preserving values above JavaScript's safe integer range. Import
+// work_key remains a UUID. Default work slugs are eight-character lowercase
+// Base36 codes; existing slugs survive imports, title changes, and tombstones.
+// Only initial work INSERT slug conflicts permit a new transaction, at most
+// eight attempts. Explicit administrator slugs are never retried.
+//
 // Public reads expose published, non-deleted works, non-deleted media, published
 // non-deleted releases, and active non-deleted mirrors. Empty releases and groups
 // are omitted. List counts and pages, and all detail queries, use read-only

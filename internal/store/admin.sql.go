@@ -15,7 +15,7 @@ const allWorkMediaKeys = `-- name: AllWorkMediaKeys :many
 SELECT storage_key FROM media_assets WHERE work_id=$1 ORDER BY storage_key
 `
 
-func (q *Queries) AllWorkMediaKeys(ctx context.Context, workID pgtype.UUID) ([]string, error) {
+func (q *Queries) AllWorkMediaKeys(ctx context.Context, workID int64) ([]string, error) {
 	rows, err := q.db.Query(ctx, allWorkMediaKeys, workID)
 	if err != nil {
 		return nil, err
@@ -40,7 +40,7 @@ SELECT count(*) FROM resource_releases r JOIN download_mirrors m ON m.release_id
 WHERE r.work_id=$1 AND r.deleted_at IS NULL AND r.publication_state='published' AND m.deleted_at IS NULL AND m.availability_state='active'
 `
 
-func (q *Queries) CountActivePublicMirrors(ctx context.Context, workID pgtype.UUID) (int64, error) {
+func (q *Queries) CountActivePublicMirrors(ctx context.Context, workID int64) (int64, error) {
 	row := q.db.QueryRow(ctx, countActivePublicMirrors, workID)
 	var count int64
 	err := row.Scan(&count)
@@ -81,7 +81,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id, release_id, provider, s
 `
 
 type CreateAdminMirrorParams struct {
-	ReleaseID         pgtype.UUID
+	ReleaseID         int64
 	Provider          string
 	Url               pgtype.Text
 	Files             []byte
@@ -137,7 +137,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id, work_id, releas
 `
 
 type CreateAdminReleaseParams struct {
-	WorkID             pgtype.UUID
+	WorkID             int64
 	DisplayGroup       string
 	ResourceRole       string
 	Title              string
@@ -257,7 +257,7 @@ const deleteReleaseExternalRefs = `-- name: DeleteReleaseExternalRefs :exec
 DELETE FROM external_source_refs WHERE entity_type='resource_release' AND entity_id=$1
 `
 
-func (q *Queries) DeleteReleaseExternalRefs(ctx context.Context, entityID pgtype.UUID) error {
+func (q *Queries) DeleteReleaseExternalRefs(ctx context.Context, entityID int64) error {
 	_, err := q.db.Exec(ctx, deleteReleaseExternalRefs, entityID)
 	return err
 }
@@ -267,7 +267,7 @@ DELETE FROM external_source_refs WHERE (entity_type='work' AND entity_id=$1)
 OR(entity_type='resource_release' AND entity_id IN(SELECT id FROM resource_releases WHERE work_id=$1))
 `
 
-func (q *Queries) DeleteWorkExternalRefs(ctx context.Context, entityID pgtype.UUID) error {
+func (q *Queries) DeleteWorkExternalRefs(ctx context.Context, entityID int64) error {
 	_, err := q.db.Exec(ctx, deleteWorkExternalRefs, entityID)
 	return err
 }
@@ -276,7 +276,7 @@ const getAdminMirror = `-- name: GetAdminMirror :one
 SELECT id, release_id, provider, source_key, url, files, extract_code, extract_password, file_size_bytes, note, is_recommended, sort_order, availability_state, locked_fields, created_at, updated_at, deleted_at FROM download_mirrors WHERE id=$1 AND deleted_at IS NULL
 `
 
-func (q *Queries) GetAdminMirror(ctx context.Context, id pgtype.UUID) (DownloadMirror, error) {
+func (q *Queries) GetAdminMirror(ctx context.Context, id int64) (DownloadMirror, error) {
 	row := q.db.QueryRow(ctx, getAdminMirror, id)
 	var i DownloadMirror
 	err := row.Scan(
@@ -305,7 +305,7 @@ const getAdminRelease = `-- name: GetAdminRelease :one
 SELECT id, work_id, release_key, display_group, resource_role, title, localization_type, languages, platform, game_version, localization_groups, edition_tags, censorship, notes, sort_order, publication_state, locked_fields, published_at, created_at, updated_at, deleted_at FROM resource_releases WHERE id=$1 AND deleted_at IS NULL
 `
 
-func (q *Queries) GetAdminRelease(ctx context.Context, id pgtype.UUID) (ResourceRelease, error) {
+func (q *Queries) GetAdminRelease(ctx context.Context, id int64) (ResourceRelease, error) {
 	row := q.db.QueryRow(ctx, getAdminRelease, id)
 	var i ResourceRelease
 	err := row.Scan(
@@ -338,7 +338,7 @@ const getAdminWork = `-- name: GetAdminWork :one
 SELECT id, work_key, slug, channel, title, titles, aliases, intros, release_date, companies, official_links, cover_media_id, content_rating, publication_state, locked_fields, field_provenance, last_import_hash, published_at, created_at, updated_at, deleted_at FROM works WHERE id=$1 AND deleted_at IS NULL
 `
 
-func (q *Queries) GetAdminWork(ctx context.Context, id pgtype.UUID) (Work, error) {
+func (q *Queries) GetAdminWork(ctx context.Context, id int64) (Work, error) {
 	row := q.db.QueryRow(ctx, getAdminWork, id)
 	var i Work
 	err := row.Scan(
@@ -371,7 +371,7 @@ const hardDeleteMirror = `-- name: HardDeleteMirror :exec
 DELETE FROM download_mirrors WHERE id=$1
 `
 
-func (q *Queries) HardDeleteMirror(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) HardDeleteMirror(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, hardDeleteMirror, id)
 	return err
 }
@@ -380,7 +380,7 @@ const hardDeleteRelease = `-- name: HardDeleteRelease :exec
 DELETE FROM resource_releases WHERE id=$1
 `
 
-func (q *Queries) HardDeleteRelease(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) HardDeleteRelease(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, hardDeleteRelease, id)
 	return err
 }
@@ -389,7 +389,7 @@ const hardDeleteWork = `-- name: HardDeleteWork :exec
 DELETE FROM works WHERE id=$1
 `
 
-func (q *Queries) HardDeleteWork(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) HardDeleteWork(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, hardDeleteWork, id)
 	return err
 }
@@ -400,7 +400,7 @@ OR (e.entity_type='resource_release' AND e.entity_id IN(SELECT id FROM resource_
 ORDER BY e.entity_type,e.entity_id,e.source,e.external_entity_kind,e.external_id,e.id
 `
 
-func (q *Queries) ListAdminExternalRefs(ctx context.Context, entityID pgtype.UUID) ([]ExternalSourceRef, error) {
+func (q *Queries) ListAdminExternalRefs(ctx context.Context, entityID int64) ([]ExternalSourceRef, error) {
 	rows, err := q.db.Query(ctx, listAdminExternalRefs, entityID)
 	if err != nil {
 		return nil, err
@@ -435,7 +435,7 @@ SELECT m.id, m.release_id, m.provider, m.source_key, m.url, m.files, m.extract_c
 WHERE r.work_id=$1 AND r.deleted_at IS NULL AND m.deleted_at IS NULL ORDER BY m.sort_order,m.created_at,m.id
 `
 
-func (q *Queries) ListAdminMirrors(ctx context.Context, workID pgtype.UUID) ([]DownloadMirror, error) {
+func (q *Queries) ListAdminMirrors(ctx context.Context, workID int64) ([]DownloadMirror, error) {
 	rows, err := q.db.Query(ctx, listAdminMirrors, workID)
 	if err != nil {
 		return nil, err
@@ -477,7 +477,7 @@ const listAdminReleases = `-- name: ListAdminReleases :many
 SELECT id, work_id, release_key, display_group, resource_role, title, localization_type, languages, platform, game_version, localization_groups, edition_tags, censorship, notes, sort_order, publication_state, locked_fields, published_at, created_at, updated_at, deleted_at FROM resource_releases WHERE work_id=$1 AND deleted_at IS NULL ORDER BY sort_order,created_at,id
 `
 
-func (q *Queries) ListAdminReleases(ctx context.Context, workID pgtype.UUID) ([]ResourceRelease, error) {
+func (q *Queries) ListAdminReleases(ctx context.Context, workID int64) ([]ResourceRelease, error) {
 	rows, err := q.db.Query(ctx, listAdminReleases, workID)
 	if err != nil {
 		return nil, err
@@ -593,11 +593,11 @@ WHERE m.id=$1 AND m.deleted_at IS NULL AND r.deleted_at IS NULL
 `
 
 type LocateMirrorWorkRow struct {
-	WorkID    pgtype.UUID
-	ReleaseID pgtype.UUID
+	WorkID    int64
+	ReleaseID int64
 }
 
-func (q *Queries) LocateMirrorWork(ctx context.Context, id pgtype.UUID) (LocateMirrorWorkRow, error) {
+func (q *Queries) LocateMirrorWork(ctx context.Context, id int64) (LocateMirrorWorkRow, error) {
 	row := q.db.QueryRow(ctx, locateMirrorWork, id)
 	var i LocateMirrorWorkRow
 	err := row.Scan(&i.WorkID, &i.ReleaseID)
@@ -609,7 +609,7 @@ UPDATE download_mirrors SET sort_order=$2,updated_at=NOW() WHERE id=$1 AND sort_
 `
 
 type ReorderMirrorParams struct {
-	ID        pgtype.UUID
+	ID        int64
 	SortOrder int32
 }
 
@@ -623,7 +623,7 @@ UPDATE resource_releases SET sort_order=$2,updated_at=NOW() WHERE id=$1 AND sort
 `
 
 type ReorderReleaseParams struct {
-	ID        pgtype.UUID
+	ID        int64
 	SortOrder int32
 }
 
@@ -636,7 +636,7 @@ const softDeleteMirror = `-- name: SoftDeleteMirror :exec
 UPDATE download_mirrors SET deleted_at=NOW(),updated_at=NOW() WHERE id=$1
 `
 
-func (q *Queries) SoftDeleteMirror(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) SoftDeleteMirror(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, softDeleteMirror, id)
 	return err
 }
@@ -645,7 +645,7 @@ const softDeleteRelease = `-- name: SoftDeleteRelease :exec
 UPDATE resource_releases SET deleted_at=NOW(),updated_at=NOW() WHERE id=$1
 `
 
-func (q *Queries) SoftDeleteRelease(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) SoftDeleteRelease(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, softDeleteRelease, id)
 	return err
 }
@@ -654,7 +654,7 @@ const softDeleteWork = `-- name: SoftDeleteWork :exec
 UPDATE works SET deleted_at=NOW(),updated_at=NOW() WHERE id=$1
 `
 
-func (q *Queries) SoftDeleteWork(ctx context.Context, id pgtype.UUID) error {
+func (q *Queries) SoftDeleteWork(ctx context.Context, id int64) error {
 	_, err := q.db.Exec(ctx, softDeleteWork, id)
 	return err
 }
@@ -666,7 +666,7 @@ WHERE id=$1 RETURNING id, release_id, provider, source_key, url, files, extract_
 `
 
 type UpdateAdminMirrorParams struct {
-	ID                pgtype.UUID
+	ID                int64
 	Provider          string
 	Url               pgtype.Text
 	Files             []byte
@@ -726,7 +726,7 @@ WHERE id=$1 RETURNING id, work_id, release_key, display_group, resource_role, ti
 `
 
 type UpdateAdminReleaseParams struct {
-	ID                 pgtype.UUID
+	ID                 int64
 	DisplayGroup       string
 	ResourceRole       string
 	Title              string
@@ -795,7 +795,7 @@ WHERE id=$1 RETURNING id, work_key, slug, channel, title, titles, aliases, intro
 `
 
 type UpdateAdminWorkParams struct {
-	ID              pgtype.UUID
+	ID              int64
 	Slug            string
 	Channel         string
 	Title           string
@@ -806,7 +806,7 @@ type UpdateAdminWorkParams struct {
 	Companies       []byte
 	OfficialLinks   []byte
 	ContentRating   string
-	CoverMediaID    pgtype.UUID
+	CoverMediaID    pgtype.Int8
 	LockedFields    []string
 	FieldProvenance []byte
 }

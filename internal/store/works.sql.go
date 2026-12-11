@@ -168,7 +168,7 @@ type UpdateImportedWorkParams struct {
 	ContentRating   string
 	FieldProvenance []byte
 	LastImportHash  pgtype.Text
-	ID              pgtype.UUID
+	ID              int64
 }
 
 func (q *Queries) UpdateImportedWork(ctx context.Context, arg UpdateImportedWorkParams) (int64, error) {
@@ -200,7 +200,7 @@ WHERE id = $2
 
 type UpdateLastImportHashParams struct {
 	LastImportHash pgtype.Text
-	ID             pgtype.UUID
+	ID             int64
 }
 
 func (q *Queries) UpdateLastImportHash(ctx context.Context, arg UpdateLastImportHashParams) error {

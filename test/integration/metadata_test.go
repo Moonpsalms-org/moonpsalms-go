@@ -120,7 +120,7 @@ func TestMetadataFillRespectsExplicitClearsAndTombstones(t *testing.T) {
 		}
 	}
 	for _, apply := range []bool{false, true} {
-		for _, id := range []string{"invalid", "00000000-0000-4000-8000-000000000001"} {
+		for _, id := range []string{"invalid", "9007199254740991"} {
 			if _, err := s.FillWorkMetadata(t.Context(), id, works.MetadataFillInput{Source: "vndb", Apply: apply}); !errors.Is(err, works.ErrNotFound) {
 				t.Fatalf("absent/invalid work apply=%t: %v", apply, err)
 			}
@@ -202,7 +202,7 @@ func TestMetadataHTTPFetchPrecedesLockedReevaluation(t *testing.T) {
 	if !result.Applied || result.Work.Title != "Concurrent manual title" || !slices.Equal(result.Work.Aliases, []string{"manual alias"}) || result.Work.ReleaseDate != nil || result.Work.ContentRating != "sfw" || result.Suggestion.ContentRating != "nsfw" || !slices.Equal(result.FilledFields, []string{"titles", "intros"}) {
 		t.Fatalf("stale suggestion overwrote concurrent values or clear: %+v", result)
 	}
-	mediaHTTPRequest(t, router, cookie, "POST", "/api/admin/works/00000000-0000-4000-8000-000000000001/metadata-fill", strings.NewReader(`{"source":"bangumi","external_id":"12"}`), "application/json", 404)
+	mediaHTTPRequest(t, router, cookie, "POST", "/api/admin/works/9007199254740991/metadata-fill", strings.NewReader(`{"source":"bangumi","external_id":"12"}`), "application/json", 404)
 	if calls.Load() != 2 {
 		t.Fatalf("missing work triggered upstream request: %d", calls.Load())
 	}

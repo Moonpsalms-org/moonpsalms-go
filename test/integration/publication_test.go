@@ -149,7 +149,7 @@ func TestPublicationAndTakedownAreIdempotent(t *testing.T) {
 			if err := run.fn(t.Context(), "invalid"); !errors.Is(err, works.ErrInvalidRequest) {
 				t.Fatalf("bad ID: %v", err)
 			}
-			if err := run.fn(t.Context(), "00000000-0000-4000-8000-000000000001"); !errors.Is(err, works.ErrNotFound) {
+			if err := run.fn(t.Context(), "9007199254740991"); !errors.Is(err, works.ErrNotFound) {
 				t.Fatalf("missing work: %v", err)
 			}
 			deleted := adminDraft(t, s, "Deleted")
@@ -329,7 +329,7 @@ func TestPublicationHTTPContracts(t *testing.T) {
 	}
 	for _, op := range []string{"publish", "takedown"} {
 		mediaHTTPRequest(t, router, cookie, "POST", "/api/admin/works/invalid/"+op, nil, "", 400)
-		mediaHTTPRequest(t, router, cookie, "POST", "/api/admin/works/00000000-0000-4000-8000-000000000001/"+op, nil, "", 404)
+		mediaHTTPRequest(t, router, cookie, "POST", "/api/admin/works/9007199254740991/"+op, nil, "", 404)
 		mediaHTTPRequest(t, router, nil, "POST", "/api/admin/works/"+w.ID+"/"+op, nil, "", 401)
 		for _, origin := range []string{"", "https://cross.example.test"} {
 			req := httptest.NewRequest("POST", "/api/admin/works/"+w.ID+"/"+op, nil)

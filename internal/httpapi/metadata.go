@@ -2,10 +2,10 @@ package httpapi
 
 import (
 	"context"
-	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -21,11 +21,16 @@ type MetadataFetcher interface {
 }
 
 func metadataWorkID(raw string) bool {
-	if len(raw) != 36 || raw[8] != '-' || raw[13] != '-' || raw[18] != '-' || raw[23] != '-' {
+	if raw == "" || raw[0] < '1' || raw[0] > '9' {
 		return false
 	}
-	_, err := hex.DecodeString(strings.ReplaceAll(raw, "-", ""))
-	return err == nil
+	for i := 1; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return false
+		}
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	return err == nil && id > 0
 }
 func metadataUnavailable(c *gin.Context) {
 	writeErrorResponse(c, http.StatusServiceUnavailable, ErrorResponse{Code: "service_unavailable", Message: "metadata service is unavailable"})

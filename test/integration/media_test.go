@@ -212,7 +212,7 @@ func TestImportedCoverBindingPolicy(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			bound := scalar[bool](t, pool, "SELECT COALESCE(cover_media_id=$2::uuid,false) FROM works WHERE id=$1", id, result.Asset.ID)
+			bound := scalar[bool](t, pool, "SELECT COALESCE(cover_media_id=$2::bigint,false) FROM works WHERE id=$1", id, result.Asset.ID)
 			if bound != tt.bind {
 				t.Fatalf("import cover binding: got %t, want %t", bound, tt.bind)
 			}

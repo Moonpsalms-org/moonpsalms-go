@@ -34,7 +34,7 @@ RETURNING id, work_id, release_key, display_group, resource_role, title, localiz
 `
 
 type CreateImportedReleaseParams struct {
-	WorkID             pgtype.UUID
+	WorkID             int64
 	ReleaseKey         pgtype.Text
 	DisplayGroup       string
 	ResourceRole       string
@@ -168,7 +168,7 @@ type UpdateImportedReleaseParams struct {
 	LocalizationGroups []string
 	EditionTags        []string
 	Censorship         string
-	ID                 pgtype.UUID
+	ID                 int64
 }
 
 func (q *Queries) UpdateImportedRelease(ctx context.Context, arg UpdateImportedReleaseParams) (int64, error) {

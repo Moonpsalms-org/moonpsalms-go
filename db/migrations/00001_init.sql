@@ -1,7 +1,7 @@
 -- +goose Up
 -- 1. 作品主表
 CREATE TABLE works (
-    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
     work_key          UUID UNIQUE,                          -- 暂存库 work_registry.work_key；纯后台手工作品可为 NULL
     slug              TEXT NOT NULL UNIQUE,                 -- 可变更 URL 标识；关联一律使用 id
     channel           TEXT NOT NULL DEFAULT 'galgame'
@@ -17,7 +17,7 @@ CREATE TABLE works (
                       CHECK (jsonb_typeof(companies) = 'array'),    -- [{name, role}]
     official_links    JSONB NOT NULL DEFAULT '[]'::jsonb
                       CHECK (jsonb_typeof(official_links) = 'array'), -- [{url, source, label?, origin}]
-    cover_media_id    UUID,                                         -- 复合外键在 media_assets 建表后追加
+    cover_media_id    BIGINT,                                         -- 复合外键在 media_assets 建表后追加
     content_rating    TEXT NOT NULL DEFAULT 'sfw'
                       CHECK (content_rating IN ('sfw', 'nsfw')),
     publication_state TEXT NOT NULL DEFAULT 'draft'
@@ -38,8 +38,8 @@ CREATE INDEX works_public_list_idx
 
 -- 2. 资源发布项表
 CREATE TABLE resource_releases (
-    id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    work_id              UUID NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+    id                   BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    work_id              BIGINT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
     release_key          TEXT,                              -- 暂存库稳定发布项键；手工创建可为 NULL
     display_group        TEXT NOT NULL DEFAULT 'base'
                          CHECK (display_group IN ('base', 'patch_tool', 'extra')),
@@ -86,8 +86,8 @@ CREATE INDEX resource_releases_work_list_idx
 
 -- 3. 下载分流表
 CREATE TABLE download_mirrors (
-    id                 UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    release_id         UUID NOT NULL REFERENCES resource_releases(id) ON DELETE CASCADE,
+    id                 BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    release_id         BIGINT NOT NULL REFERENCES resource_releases(id) ON DELETE CASCADE,
     provider           TEXT NOT NULL CHECK (length(trim(provider)) > 0),
     source_key         TEXT,                         -- 导入幂等定位键（不向公开 API 暴露）；手工外链可为 NULL
     url                TEXT,                         -- 单链接下载地址（仅手工外链使用，与 files 严格互斥）
@@ -123,10 +123,10 @@ CREATE INDEX download_mirrors_release_list_idx
 
 -- 4. 媒体资产表（封面、横幅、图库、正文图片统一托管于对象存储）
 CREATE TABLE media_assets (
-    id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    work_id         UUID NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+    id              BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+    work_id         BIGINT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
     role            TEXT NOT NULL CHECK (role IN ('cover', 'banner', 'screenshot', 'body')),
-    storage_key     TEXT NOT NULL UNIQUE,                   -- works/<work_id>/<media_id>.<ext>
+    storage_key     TEXT NOT NULL UNIQUE,                   -- works/<work_id>/<random_uuid>.<ext>；文件名随机 UUID 独立于媒体主键
     content_type    TEXT NOT NULL,
     size_bytes      BIGINT NOT NULL CHECK (size_bytes >= 0),
     width           INT,
@@ -161,9 +161,9 @@ ALTER TABLE works
 
 -- 5. 外部来源引用表
 CREATE TABLE external_source_refs (
-    id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id                   BIGINT PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
     entity_type          TEXT NOT NULL CHECK (entity_type IN ('work', 'resource_release')),
-    entity_id            UUID NOT NULL,
+    entity_id            BIGINT NOT NULL,
     source               TEXT NOT NULL CHECK (length(trim(source)) > 0),
     external_entity_kind TEXT NOT NULL CHECK (external_entity_kind IN ('work', 'release')),
     external_id          TEXT NOT NULL CHECK (length(trim(external_id)) > 0),
