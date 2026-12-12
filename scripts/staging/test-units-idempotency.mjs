@@ -1,14 +1,18 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { parseArgs } from "node:util";
-import { execWithJsonStdin, queryJson } from "./db.mjs";
+import { execWithJsonStdin, queryJsonLines } from "./db.mjs";
 import {
-  readUnits, prepareBatch, sourceKey, inputHash, LOAD_SQL, cliOptions,
+  prepareBatch, sourceKey, inputHash, LOAD_SQL, cliOptions,
 } from "./load-units.mjs";
 
 const CAPTURE_BEFORE = `
 LOCK TABLE units IN SHARE ROW EXCLUSIVE MODE;
 CREATE TEMP TABLE staging_test_before ON COMMIT DROP AS SELECT * FROM units;
+-- Isolate the clean fixture inside this rollback-only transaction.
+DELETE FROM reviews;
+DELETE FROM work_registry;
+DELETE FROM api_cache;
 `;
 
 const ASSERT_IDENTITIES = `
@@ -26,7 +30,7 @@ END $test$;
 `;
 
 async function fingerprint() {
-  return queryJson(`
+  return readOnlyRows(`
     SELECT 'units' AS name, COUNT(*) AS count,
       md5(COALESCE(jsonb_agg(to_jsonb(t) ORDER BY unit_key)::text, '[]')) AS digest FROM units t
     UNION ALL SELECT 'reviews', COUNT(*),
@@ -36,6 +40,12 @@ async function fingerprint() {
     UNION ALL SELECT 'api_cache', COUNT(*),
       md5(COALESCE(jsonb_agg(to_jsonb(t) ORDER BY cache_id)::text, '[]')) FROM api_cache t
     ORDER BY name`);
+}
+
+async function readOnlyRows(sql) {
+  const rows = [];
+  await queryJsonLines(`SELECT to_jsonb(result) FROM (${sql}) result;`, row => rows.push(row), { readOnly: true });
+  return rows;
 }
 
 function shuffled(records) {
@@ -168,15 +178,17 @@ try {
   const { values } = parseArgs({ strict: true, options: { case: { type: "string", default: "all" } } });
   const cases = { reordered, partial, snapshot };
   if (values.case !== "all" && !Object.hasOwn(cases, values.case)) throw new Error("case must be all, reordered, partial or snapshot");
-  const records = await readUnits();
+  // Reuse the persisted input snapshot so every worktree can run the rollback
+  // checks without a private data file or a clean review/cache database.
+  const records = await readOnlyRows("SELECT parsed FROM units ORDER BY source_key");
+  const parsed = records.map(row => row.parsed);
   assert.equal(records.length, 3389);
-  const status = (await queryJson(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE is_active) AS active,
+  const status = (await readOnlyRows(`SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE is_active) AS active,
     COUNT(*) FILTER (WHERE last_seen_snapshot = '2026-12-05-initial') AS initial FROM units`))[0];
   assert.deepEqual(status, { total: 3389, active: 3389, initial: 3389 });
   const initial = await fingerprint();
-  assert.ok(initial.filter(row => row.name !== "units").every(row => row.count === 0), "Tests require the clean initial database");
   for (const [name, run] of Object.entries(cases)) {
-    if (values.case === "all" || values.case === name) await run(records, initial);
+    if (values.case === "all" || values.case === name) await run(parsed, initial);
   }
   console.log(JSON.stringify({ result: "PASS", final: status, table_fingerprints: initial }, null, 2));
 } catch (error) {

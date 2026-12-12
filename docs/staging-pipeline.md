@@ -124,3 +124,55 @@ NextMoe、VNDB、Bangumi 共用一张同构缓存表，按 `(source, kind, reque
 - **作品主体**：稳定 `work_key`、合并后的标题与别名、发售日、制作方、`content_rating`（`sfw`/`nsfw`，可信 R18 冲突阻止自动判 `sfw`）、多语言简介（含语言及人工/机翻标记）、简短字段来源（`field_provenance`）、媒体候选元数据（URL、尺寸、单图色情分级）、`external_refs[]`、派生/人工 `official_links[]`
 - **资源与分流**：`releases[]`，每项含稳定 `release_key`、`resource_role`、语言/版本/汉化组/平台备注，以及 `mirrors[]`（`provider: "openlist"`、来源命名空间、精确路径、全部分卷 `page_url` 与顺序）
 - **审核依据**：`review_basis`（供导入报告审计追溯）
+
+### 6.1 字段归一化与来源
+
+导出器仅使用通过哈希校验的已审核证据，在内存中完成以下归一化，不回写暂存库；作品级人工覆盖（`overrides`）仍具有最高优先级，但可信 R18 证据禁止将分级覆盖为 `sfw`。
+
+| 字段 | 导出契约 |
+| :--- | :--- |
+| 外部引用（`external_refs`） | 公共源白名单为 `nextmoe`、`vndb`、`bangumi`、`erogamescape`、`howlongtobeat`、`steam`、`dlsite`、`dmm`、`getchu`；私有源 `curated` 与其他未列入白名单的源不导出。`nextmoe`、`bangumi`、`erogamescape`、`howlongtobeat` 及 VNDB `vID` 属于 `work`，VNDB `rID` 与商店引用属于 `release`。历史 `selected_refs` 同样先过滤、归一化，再参与身份冲突校验与导出。 |
+| 标题（`title_primary`、`titles`） | 保留人工标题；中文标题以 ` \| ` 拼接多个译名时取首段，其余段落进入别名。混用 `~` 与 `～` 的标题统一使用 `～`。缺失 `ja` 原名时，优先使用 Bangumi 原名，再从 NextMoe 非机翻别名中寻找日文原名，并记录实际来源。 |
+| 别名（`aliases`） | 回收 NextMoe 无语言标签的人工别名，过滤 OST、soundtrack、artbook、fanbook、drama CD、vocal collection、vocal album 等周边名称。按 NFKC、弯引号转直引号、波浪号统一及空白折叠后的比较键去重，排除与主标题相同的别名，保留首次写法并稳定排序；标题中的 `Ⅰ`～`Ⅻ` 补充 ASCII 罗马数字搜索变体，主标题的该搜索变体作为显式例外保留。 |
+| 简介（`intros`） | NextMoe、VNDB、Bangumi 正文统一解码 HTML 实体，移除来源尾注、BBCode 标签与 Markdown 转义，规范换行和行尾普通空白，折叠多余空行。NextMoe 日文简介中无假名、至少含 15 个汉字且具有明确中文特征的段落从 `ja` 剥离；回收文本通过原生中文判定时，补充或替换缺失、机翻的 `zh-Hans`，标记为 NextMoe 人工正文。已有人工中文简介保留。 |
+| 会社（`companies`） | 角色仅为 `developer` 或 `publisher`，上游 `circle`、`brand` 等其他角色统一归入 `developer`；同名同角色去重并保持原顺序。存在其他会社时，剔除以发行商身份挂名的 DLsite、FANZA、DMM、Steam 纯商店平台；只有商店记录时保留。 |
+| 官方链接（`official_links`） | 精选外链并按规范化 URL 去重，自动生成中文 `label`；在判断 `#trial` 标签后剥离输出 URL 的 `#fragment`，保持后台 URL 校验兼容。 |
+| 发布项标签（`releases`） | `edition_tags` 不保留 `18禁ゲーム`、`一般ゲーム`、`同人ゲーム`；`Ren'Py rewrite` 一类引擎重写标记从 `localization_groups` 移入 `edition_tags`，标签去重并保持原顺序。 |
+| 字段来源（`field_provenance`） | 记录标题、简介、分级、会社等实际合并来源；有别名时 `aliases` 记录主要贡献源，无别名时为 `null`。`official_links` 按归一化后链接的实际来源去重，单源为字符串，多源为排序数组，无链接为 `null`；人工覆盖字段记为 `overrides`。 |
+
+### 6.2 作品分级与日文简介回退
+
+作品分级（`content_rating`）采用保守的多源交叉印证：NextMoe `content_limit: "nsfw"`、任一 release 的 `minage` / `min_age >= 18` 或 `content_rating: "r18"`、VNDB `has_ero: true` / `minage >= 18`、Bangumi `nsfw: true` 均为可信 R18 证据，任一命中即导出 `nsfw`。缺乏明确全年龄正证据时同样导出 `nsfw`。
+
+孤立的 NextMoe 顶层 `content_rating: "r18"` 仅在以下条件全部满足时豁免：`content_limit: "sfw"`，已审核 NextMoe 证据中的 release 均无 R18 标记，Bangumi `nsfw: false`、VNDB `has_ero: false` 或 NextMoe release 明确年龄小于 18 至少命中一项，且该作品全部关联单元的版本标签、修正标签和文件名均不含 `18禁`、`R18`、`無修正`、`无修正`。同作品 NextMoe 列表与详情证据采用一致判断；其他真实 R18 证据仍优先。全年龄分级来源记录提供正证据的 `bangumi`、`vndb` 或 `nextmoe`。
+
+日文原生文本判定要求至少 20 个假名、假名占中日字符比例至少 15%，且不含简体专用高频字与连接词「以及」。当 NextMoe 日文简介缺失、标为机翻、未通过原生文本判定，或至少两处出现日文句号后紧跟半角空格（`。 `）的翻译痕迹时，若已审核 Bangumi 正文通过日文原生判定，则优先采用 Bangumi，标记 `is_machine: false`；明确标为「简介原文」等日文附录的部分可单独参与判定。缓存尚无对应已审核详情或没有可用日文原文时保留当前可用文本；这些规则属于文本启发式判定，不代替人工逐句审校。
+
+### 6.3 精选外链与中文标签
+
+官方链接（`official_links`）收录作品官网、正版商店与官方社媒，同时保留 VNDB 和 Bangumi，并从已接受引用补齐 VNDB、Bangumi、Steam、DLsite 链接；过滤 ErogameScape 及其同名镜像、HowLongToBeat、Wikidata、Wikipedia、Kungal 等资料库域名、已停服的 `*.hp.infoseek.co.jp` 域名及没有具体路径的 `patch.moe` 根首页。URL 仅允许不带用户信息的 HTTP(S)，移除敏感查询参数；输出主机名小写，路径末尾 `index.html` / `index.htm` 归入所在目录，非根路径去除尾斜杠，根路径保留 `/`。在读取原始片段完成 `#trial` 的「体验版 / 补丁」标签判断后，剥离输出 URL 的全部 `#fragment`，以兼容后台 URL 校验。
+
+去重键由去除 `www.` 的小写主机名、规范化路径和查询串组成，协议与 hash 不参与比较；同键保留首个可用 URL，后续 Steam、DLsite 等专项来源可替换原 `nextmoe` 来源。每条链接输出中文标签（`label`）：
+
+| 站点 | 标签 |
+| :--- | :--- |
+| Steam、DLsite、Ci-en、VNDB、Bangumi | 对应站点名；Ci-en 与 DLsite 商店分开识别。 |
+| X / Twitter、微博 | `官方 X`、`官方微博`。 |
+| YouTube、Bilibili、BOOTH、itch.io、Facebook、Instagram | 对应平台名。 |
+| DMM 商店、JAST、MangaGamer、HIKARI FIELD 商城、STOVE、OOParts | `FANZA`、`JAST USA`、`MangaGamer`、`HIKARI FIELD 商城`、`STOVE`、`OOParts`。 |
+| HIKARI FIELD 特设站、FANZA GAMES 独立官网 | `中文官网`、`官方网站`。 |
+| 其他官网 | 明确指向 trial / download / dl / patch 路径或 `#trial` 时为 `体验版 / 补丁`，其余为 `官方网站`。 |
+
+### 6.4 媒体择优与稳定顺序
+
+媒体候选（`media_candidates`）仅收录合法安全 URL。封面从 NextMoe `cover` 与全部 `covers` 去重汇总后优先选择竖图；存在宽度至少 400 的竖图时排除更小缩略图，宽度至少 600 的置顶竖图优先，其余按像素面积降序。没有带尺寸竖图时依次回退 NextMoe `cover`、VNDB `image`、Bangumi 大图；与封面 URL 不同的 `cover_sfw` 单独保留。
+
+横幅优先采用与封面 URL 不同、宽度至少 640 的 NextMoe 横版 `banner`；否则从 `banner`、`covers` 与 `screenshots` 中的其他横图择优。存在宽度至少 640 的候选时排除低清图，在宽度至少 1280 或最高像素档位内优先安全等级 `safe > suggestive > explicit`，再按面积降序；全部候选宽度不足 640 时取最大面积横图。横幅始终与封面使用不同 URL。
+
+导出顺序固定为 `cover` → `cover_sfw` → `banner` → `screenshot`；同类按像素面积降序，面积相同保留上游原始顺序，最后以 URL 排序兜底。该顺序同时保证重复导出的字节确定性和高分辨率候选优先。
+
+### 6.5 频道与验证边界
+
+当前 JSONL v1.0 记录不含行级 `channel` 字段，新建作品频道由 `cmd/importer --default-channel` 按批次指定；RPG 等作品的行级频道自动分流留待后续扩展导出契约支持。
+
+`scripts/staging/test-pipeline-e2e.mjs --rules-only` 使用离线夹具验证归一化边界；指定样本的实库回归通过只读快照与回滚事务验证门禁、确定性导出及四表指纹恢复，导出文件写入独立临时目录并在结束后清理。`scripts/staging/test-units-idempotency.mjs` 从暂存单元读取输入快照，在回滚事务内隔离审核与缓存夹具，核对重排、局部快照、失活与挂载隔离后四表指纹保持不变。

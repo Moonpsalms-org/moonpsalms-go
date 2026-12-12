@@ -123,11 +123,19 @@ export function refsFor(item, source = "nextmoe") {
     { source: "nextmoe", external_id: String(item.id), entity_kind: "work" },
     ...(item.refs ?? []).map(ref => ({ source: ref.source, external_id: String(ref.external_id) })),
   ] : [{ source, external_id: String(item.id) }];
-  return uniqueRefs(refs.map(ref => ({ ...ref, entity_kind: refEntityKind(ref) })));
+  return normalizeRefs(refs);
+}
+
+const PUBLIC_REF_SOURCES = new Set(["nextmoe", "vndb", "bangumi", "erogamescape", "howlongtobeat", "steam", "dlsite", "dmm", "getchu"]);
+
+// Apply the same contract to newly collected and historical in-memory references.
+export function normalizeRefs(refs) {
+  return uniqueRefs(refs.filter(ref => PUBLIC_REF_SOURCES.has(ref.source))
+    .map(ref => ({ ...ref, entity_kind: refEntityKind(ref) })));
 }
 
 export function refEntityKind(ref) {
-  return ["nextmoe", "bangumi", "erogamescape"].includes(ref.source) ||
+  return ["nextmoe", "bangumi", "erogamescape", "howlongtobeat"].includes(ref.source) ||
     (ref.source === "vndb" && /^v\d+$/i.test(ref.external_id)) ? "work" : "release";
 }
 

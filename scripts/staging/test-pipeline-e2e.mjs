@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { access, readFile, writeFile, mkdir, unlink } from "node:fs/promises";
+import { access, readFile, writeFile, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { execWithJsonStdin, queryJsonLines } from "./db.mjs";
 import { options, snapshot, readSnapshot, targetSpec, SNAPSHOT_SQL, canonical, hash, RULE_VERSION, refsFor } from "./pipeline.mjs";
 import { CACHE_WRITE_SQL, cacheRecord, createClient, requestIntervals } from "./api.mjs";
-import { buildExport, exportData, nativeChinese, chineseSummary } from "./export-jsonl.mjs";
+import { buildExport, exportData, nativeChinese, chineseSummary, cleanIntroText, nativeJapanese } from "./export-jsonl.mjs";
 import { planReviews, rankCandidates, markers, compatibleWorkRefs, WRITE_REVIEWS_SQL } from "./rank-and-review.mjs";
 import { assertRedirect, mergedTarget, ENRICH_WRITE_SQL, enrichDetails } from "./enrich-details.mjs";
 import { inputHash } from "./load-units.mjs";
 import { fetchCache, isCompleteNextMoe, needsVndbFallback } from "./fetch-cache.mjs";
 
 const assertions = [];
+let temporaryDirectory;
 function pass(name, evidence = {}) { assertions.push({ name, result: "PASS", ...evidence }); console.log(`PASS ${name}: ${JSON.stringify(evidence)}`); }
 const tally = (rows, key) => rows.reduce((out, row) => { const value = typeof key === "function" ? key(row) : row[key]; out[value] = (out[value] ?? 0) + 1; return out; }, {});
 
@@ -64,11 +67,13 @@ function ruleRegressions() {
   const caches = [makeCache(first, first.title_primary, "1081", "v32021"), makeCache(second, second.title_primary, "792", "v3706")];
   const firstRefs = refsFor(caches[0].response.items[0]), secondRefs = refsFor(caches[1].response.items[0]);
   for (const ref of firstRefs) assert.equal(ref.entity_kind, ["nextmoe", "vndb"].includes(ref.source) ? "work" : "release");
-  assert.equal(refsFor({ id: "1", refs: [{ source: "vndb", external_id: "r1" },
+  const publicRefs = refsFor({ id: "1", refs: [{ source: "vndb", external_id: "r1" },
     { source: "curated", external_id: "1" }, { source: "howlongtobeat", external_id: "1" },
-    { source: "bangumi", external_id: "1" }, { source: "erogamescape", external_id: "1" }] })
-    .filter(ref => ref.entity_kind === "work").length, 3);
-  pass("store_and_bundle_refs_are_release_identities", { sources: ["dmm", "steam", "dlsite", "getchu", "curated", "howlongtobeat", "vndb:r"] });
+    { source: "private", external_id: "1" }, { source: "bangumi", external_id: "1" }, { source: "erogamescape", external_id: "1" }] });
+  assert.equal(publicRefs.filter(ref => ref.entity_kind === "work").length, 4);
+  assert.ok(!publicRefs.some(ref => ["curated", "private"].includes(ref.source)));
+  assert.equal(publicRefs.find(ref => ref.source === "howlongtobeat").entity_kind, "work");
+  pass("public_refs_and_release_identities", { release_sources: ["dmm", "steam", "dlsite", "getchu", "vndb:r"], howlongtobeat: "work", private_sources_removed: true });
   assert.equal(compatibleWorkRefs(firstRefs, secondRefs), false);
   assert.equal(compatibleWorkRefs(firstRefs, [{ source: "nextmoe", external_id: "792" }, { source: "vndb", external_id: "v32021" }]), false);
   assert.equal(compatibleWorkRefs(firstRefs, [{ source: "nextmoe", external_id: "1081" }, { source: "vndb", external_id: "v3706" }]), false);
@@ -87,14 +92,216 @@ function ruleRegressions() {
   }
   pass("shared_store_bundles_cannot_merge_distinct_work_ids", { legacy_primary_work_key_preserved: true,
     nextmoe_ids: ["1081", "792"], vndb_ids: ["v32021", "v3706"], separate_work_keys: true });
+  exportRegressions();
+}
+
+function exportFixture({ next = {}, vn, bg, parsed = {}, refs = [], overrides = {}, extraNext } = {}) {
+  const record = { title_primary: "测试作品", files: [{ name: "Game.rar", path: "/fixture/Game.rar", part_no: 1, page_url: "https://files.example/Game.rar" }],
+    dir: "/fixture", part_count: 1, languages: ["zh-Hans"], game_version: null, localization_type: null,
+    localization_groups: [], platform_or_source: null, edition_tags: [], censorship_tags: [], ...parsed };
+  const unit = { unit_key: "fixture-unit", source_key: "openlist:/fixture/Game.rar", is_active: true,
+    last_seen_snapshot: "fixture-snapshot", parsed: record, input_hash: inputHash(record) };
+  const cache = [];
+  const addCache = (source, kind, response) => {
+    const row = { cache_id: cache.length + 1, source, kind, response, http_status: 200, result_status: "ok" };
+    row.response_hash = hash({ http_status: 200, result_status: "ok", response }); cache.push(row);
+  };
+  addCache("nextmoe", "detail", { id: "1", display_name: "测试作品", localized: { "zh-Hans": { value: "测试作品", is_machine: false } },
+    content_rating: "all_ages", content_limit: "sfw", ...next });
+  if (extraNext) addCache("nextmoe", "search", { items: [{ id: "1", ...extraNext }] });
+  if (vn) addCache("vndb", "search", { results: [{ id: "v1", ...vn }] });
+  if (bg) addCache("bangumi", "detail", { id: "2", ...bg });
+  const work = { work_key: "fixture-work", primary_ref: "nextmoe:1", overrides, selected_evidence: {},
+    selected_refs: [{ source: "nextmoe", entity_kind: "work", external_id: "1" },
+      ...(vn ? [{ source: "vndb", entity_kind: "work", external_id: "v1" }] : []),
+      ...(bg ? [{ source: "bangumi", entity_kind: "work", external_id: "2" }] : []), ...refs] };
+  const review = { unit_key: unit.unit_key, work_key: work.work_key, review_status: "approved", decision_source: "rule",
+    release_key: "fixture-release", resolved_role: "main", review_basis: { input_hash: unit.input_hash, rule_version: RULE_VERSION,
+      cache_refs: cache.map(({ cache_id, response_hash }) => ({ cache_id, response_hash })) } };
+  return { units: [unit], works: [work], reviews: [review], cache };
+}
+
+function exportRegressions() {
+  const rowFor = fixture => buildExport(exportFixture(fixture)).rows[0];
+  const legacy = exportFixture({ refs: [{ source: "curated", external_id: "1", entity_kind: "work" },
+    { source: "private", external_id: "secret", entity_kind: "work" },
+    { source: "howlongtobeat", external_id: "1", entity_kind: "release" }, { source: "vndb", external_id: "r1", entity_kind: "work" }] });
+  const original = structuredClone(legacy);
+  const normalized = buildExport(legacy).rows[0];
+  assert.deepEqual(legacy, original);
+  assert.ok(!normalized.external_refs.some(ref => ["curated", "private"].includes(ref.source)));
+  assert.equal(normalized.external_refs.find(ref => ref.source === "howlongtobeat").entity_kind, "work");
+  assert.equal(normalized.external_refs.find(ref => ref.external_id === "r1").entity_kind, "release");
+  pass("legacy_refs_normalized_without_mutating_snapshot");
+
+  const isolated = { content_rating: "r18", content_limit: "sfw", releases: [] };
+  const ratingCases = [
+    ["bangumi_safe", { next: isolated, bg: { nsfw: false }, extraNext: isolated }, "sfw", "bangumi"],
+    ["vndb_safe", { next: isolated, vn: { has_ero: false } }, "sfw", "vndb"],
+    ["release_safe", { next: { ...isolated, releases: [{ min_age: 15 }] } }, "sfw", "nextmoe"],
+    ["detail_safe_release_with_partial_list", { next: { ...isolated, releases: [{ minage: 3 }] }, extraNext: isolated }, "sfw", "nextmoe"],
+    ["unknown", { next: isolated }, "nsfw"],
+    ["nsfw_limit", { next: { ...isolated, content_limit: "nsfw" }, bg: { nsfw: false } }, "nsfw"],
+    ["adult_release", { next: { ...isolated, releases: [{ min_age: "18" }, { minage: 15 }] }, bg: { nsfw: false } }, "nsfw"],
+    ["adult_release_rating", { next: { ...isolated, releases: [{ content_rating: "r18" }] }, bg: { nsfw: false } }, "nsfw"],
+    ["vndb_adult", { next: isolated, vn: { has_ero: true }, bg: { nsfw: false } }, "nsfw"],
+    ["vndb_age", { next: isolated, vn: { has_ero: false, minage: 18 } }, "nsfw"],
+    ["bangumi_adult", { next: isolated, bg: { nsfw: true }, vn: { has_ero: false } }, "nsfw"],
+    ["secondary_next_adult", { next: isolated, bg: { nsfw: false }, extraNext: { ...isolated, releases: [{ minage: 18 }] } }, "nsfw"],
+    ...["18禁", "r18", "無修正", "无修正"].flatMap(tag => [
+      [`edition_${tag}`, { next: isolated, bg: { nsfw: false }, parsed: { edition_tags: [tag] } }, "nsfw"],
+      [`censorship_${tag}`, { next: isolated, bg: { nsfw: false }, parsed: { censorship_tags: [tag] } }, "nsfw"],
+      [`filename_${tag}`, { next: isolated, bg: { nsfw: false }, parsed: { files: [{ name: `${tag}.rar`, path: "/fixture/Game.rar", part_no: 1, page_url: "https://files.example/Game.rar" }] } }, "nsfw"],
+    ]),
+  ];
+  for (const [name, fixture, expected, source] of ratingCases) {
+    const row = rowFor(fixture);
+    assert.equal(row.content_rating, expected, name);
+    if (source) assert.equal(row.field_provenance.content_rating, source, name);
+    if (expected === "nsfw" && name !== "unknown") assert.throws(() => rowFor({ ...fixture, overrides: { content_rating: "sfw" } }), /trusted R18 source/, name);
+  }
+  assert.equal(rowFor({ next: isolated, bg: { nsfw: false }, overrides: { content_rating: "sfw" } }).content_rating, "sfw");
+  pass("content_rating_cross_source_evidence_and_local_adult_markers", { cases: ratingCases.length });
+
+  const titles = rowFor({ next: { olang: "ja", localized: { "zh-Hans": { value: "天使☆嚣嚣 RE-BOOT! | 天使纷扰" },
+    "zh-Hant": { value: "天使☆囂囂 RE-BOOT! | 天使紛擾" } }, titles: [
+    { lang: "en", title: "Clover Heart's" }, { lang: "", title: "Clover Heart’s" }, { lang: "", title: "  搜索别名  " },
+    { lang: "", title: "  搜索别名\t" }, { lang: "", title: "Game Original Soundtrack" }, { lang: "", title: "Game OST" },
+    { lang: "", title: "Raspberry Cube Vocal Album" }, { lang: "", title: "Game Vocal Collection" },
+    { lang: "", title: "Machine", is_machine: true }, { lang: "", title: "苦主救助中心Ⅰ" },
+    { lang: "", title: "“Quote” ~ Alias" }, { lang: "", title: '"Quote" ～ Alias' },
+    { lang: "", title: "天使☆嚣嚣  RE-BOOT!" },
+  ] }, bg: { name: "魔法使いの夜" } });
+  assert.equal(titles.title_primary, "天使☆嚣嚣 RE-BOOT!");
+  for (const value of ["天使纷扰", "天使紛擾", "搜索别名", "苦主救助中心I"]) assert.ok(titles.aliases.includes(value), value);
+  assert.ok(titles.titles.some(t => t.lang === "ja" && t.value === "魔法使いの夜" && t.source === "bangumi"));
+  assert.equal(titles.aliases.filter(value => /Clover Heart/.test(value)).length, 1);
+  assert.equal(titles.aliases.filter(value => /Quote/.test(value)).length, 1);
+  assert.ok(!titles.aliases.includes("天使☆嚣嚣  RE-BOOT!"));
+  assert.ok(!titles.aliases.some(value => /Soundtrack|OST|Vocal|Machine/.test(value)));
+  assert.equal(titles.field_provenance.aliases, "nextmoe");
+  const roman = rowFor({ next: { localized: { "zh-Hans": { value: "苦主救助中心Ⅰ" } } } });
+  assert.ok(roman.aliases.includes("苦主救助中心I"));
+  const waves = rowFor({ next: { localized: { "zh-Hans": { value: "花吻在上11~亲吻那片花瓣～米卡艾尔的少女们" } } } });
+  assert.equal(waves.title_primary, "花吻在上11～亲吻那片花瓣～米卡艾尔的少女们");
+  assert.deepEqual(waves.aliases, []);
+  assert.ok(rowFor({ next: { titles: [{ lang: "", title: "魔法使いの夜" }] } }).titles.some(t => t.lang === "ja"));
+  pass("split_titles_original_japanese_alias_recovery_and_normalization");
+
+  const chinese = "这是一个关于少女的故事，她们在这里相遇，为了寻找过去的记忆而开始了新的冒险。";
+  const japanese = "これは少女たちが出会い、新しい物語を始める場所です。彼女たちと一緒に過ごす日々は、いつまでも忘れられない大切な思い出になります。";
+  assert.ok(nativeJapanese(japanese));
+  assert.ok(!nativeJapanese(`${japanese}以及`));
+  assert.equal(cleanIntroText("[b]A&amp;B&nbsp;&#x65e5;&#26412;&quot;&apos;&lt;tag&gt;[/b]\r\n[list][*]item[/list]\\\r\n\\[ok\\]\\~\\*\\_   \n\n\n[From [url=<https://example.com/game.html]DLsite> English[/url]]"),
+    "A&B 日本\"'<tag>\nitem\n[ok]~*_");
+  assert.equal(cleanIntroText("Intro\n\\[From \\[url=https://example.com]Source\\[/url]\\]"), "Intro");
+  assert.equal(cleanIntroText("[url=<https://example.com/page]DLsite> English[/url]"), "DLsite English");
+  assert.equal(cleanIntroText("Intro\n　日本語の段落  \r\n"), "Intro\n　日本語の段落");
+  assert.equal(cleanIntroText("　日本語の段落  \r\n"), "　日本語の段落");
+  const recovered = rowFor({ next: { intros: [{ lang: "ja", value: `[b]${chinese}[/b]\n\n${japanese}` },
+    { lang: "zh-Hans", value: "Machine Chinese", is_machine: true }] } });
+  assert.equal(recovered.intros.find(i => i.lang === "ja").value, japanese);
+  assert.deepEqual(recovered.intros.find(i => i.lang === "zh-Hans"), { lang: "zh-Hans", value: chinese, is_machine: false, source: "nextmoe" });
+  const protectedChinese = rowFor({ next: { intros: [{ lang: "ja", value: `${chinese}\n\n${japanese}` },
+    { lang: "zh-Hans", value: "人工中文" }] } });
+  assert.equal(protectedChinese.intros.find(i => i.lang === "zh-Hans").value, "人工中文");
+  for (const intro of [null, { lang: "ja", value: japanese, is_machine: true }, { lang: "ja", value: `${japanese}以及` },
+    { lang: "ja", value: japanese.replaceAll("。", "。 ").repeat(2) }]) {
+    const row = rowFor({ next: { intros: intro ? [intro] : [] }, bg: { summary: `[quote]${japanese}[/quote]` } });
+    assert.deepEqual(row.intros.find(i => i.lang === "ja"), { lang: "ja", value: japanese, is_machine: false, source: "bangumi" });
+  }
+  const appendix = rowFor({ next: { intros: [{ lang: "ja", value: `${japanese}以及` }] }, bg: { summary: `${chinese}\n\n简介原文：\n\n${japanese}` } });
+  assert.equal(appendix.intros.find(i => i.lang === "ja").value, japanese);
+  const noFallback = rowFor({ next: { intros: [{ lang: "ja", value: `${japanese}以及` }] } });
+  assert.equal(noFallback.intros.find(i => i.lang === "ja").source, "nextmoe");
+  const english = rowFor({ vn: { description: "[i]English &amp; text[/i]\n[From [url=https://example.com]site[/url]]" } });
+  assert.equal(english.intros.find(i => i.lang === "en").value, "English & text");
+  pass("intro_cleaning_chinese_recovery_and_native_japanese_fallback");
+
+  const companies = [{ display_name: "Studio", attribution_role: "circle" }, { display_name: "Studio", attribution_role: "brand" },
+    { display_name: "Studio", attribution_role: "publisher" }, ...["DLsite", "FANZA GAMES", "DMM.com", "Steam"].map(display_name => ({ display_name, attribution_role: "publisher" }))];
+  assert.deepEqual(rowFor({ next: { companies } }).companies, [{ name: "Studio", role: "developer" }, { name: "Studio", role: "publisher" }]);
+  assert.deepEqual(rowFor({ next: { companies: companies.slice(3) } }).companies.map(c => c.name), ["DLsite", "FANZA GAMES", "DMM.com", "Steam"]);
+  assert.equal(rowFor({ vn: { developers: [{ name: "VN Studio", role: "brand" }] } }).companies[0].role, "developer");
+  pass("company_binary_roles_deduplication_and_store_filter");
+
+  const linkCases = [
+    ["https://store.steampowered.com/app/100/", "Steam"], ["https://www.dlsite.com/game/", "DLsite"],
+    ["https://ci-en.dlsite.com/creator/1", "Ci-en"], ["https://vndb.org/v1", "VNDB"], ["https://bgm.tv/subject/2", "Bangumi"],
+    ["https://bangumi.tv/subject/2", "Bangumi"], ["https://chii.in/subject/2", "Bangumi"], ["https://x.com/game", "官方 X"],
+    ["https://twitter.com/game", "官方 X"], ["https://www.youtube.com/watch?v=1", "YouTube"], ["https://youtu.be/1", "YouTube"],
+    ["https://www.bilibili.com/video/1", "Bilibili"], ["https://weibo.com/game", "官方微博"], ["https://game.booth.pm/items/1", "BOOTH"],
+    ["https://game.itch.io/game", "itch.io"], ["https://facebook.com/game", "Facebook"], ["https://instagram.com/game", "Instagram"],
+    ["https://dlsoft.dmm.co.jp/detail/game", "FANZA"], ["https://fanzagames-digination.com/game/", "官方网站"],
+    ["https://jast.games/game", "JAST USA"], ["https://jastusa.com/game", "JAST USA"], ["https://mangagamer.com/game", "MangaGamer"],
+    ["https://mangagamer.org/game", "MangaGamer"], ["https://store.hikarifield.co.jp/game", "HIKARI FIELD 商城"],
+    ["https://hikarifield.co.jp/game", "中文官网"], ["https://store.onstove.com/game", "STOVE"], ["https://oo.parts/game", "OOParts"],
+    ["https://official.example/game/trial.html", "体验版 / 补丁"], ["https://official.example/game#trial", "体验版 / 补丁"],
+    ["https://official.example/about#story", "官方网站"],
+    ["https://official.example/", "官方网站"], ["https://patch.moe/game", "官方网站"],
+  ];
+  const links = rowFor({ next: { links: [...linkCases.map(([url]) => url), "http://OFFICIAL.example/game/index.html",
+    "https://www.official.example/game/", "https://store.steampowered.com/app/100", "https://steam.example/game?x=1", "https://steam.example/game?x=2",
+    ...["erogamescape.dyndns.org", "erogamescape.org", "howlongtobeat.com", "www.wikidata.org", "en.wikipedia.org", "kungal.com", "game.hp.infoseek.co.jp", "patch.moe", "www.patch.moe"].map(host => `https://${host}/`)] },
+    refs: [{ source: "steam", external_id: "100", entity_kind: "release" }, { source: "dlsite", external_id: "RJ100", entity_kind: "release" }], vn: {}, bg: {} });
+  for (const [url, label] of linkCases) {
+    const match = links.official_links.find(link => link.url === url.split("#")[0].replace(/\/$/, url.endsWith(".example/") ? "/" : ""));
+    assert.ok(match, url); assert.equal(match.label, label, url);
+  }
+  assert.equal(links.official_links.filter(link => new URL(link.url).hostname.replace(/^www\./, "") === "official.example" && new URL(link.url).pathname === "/game").length, 1);
+  assert.equal(links.official_links.find(link => link.label === "Steam").source, "steam");
+  assert.equal(links.official_links.filter(link => link.url.startsWith("https://steam.example/")).length, 2);
+  assert.ok(!links.official_links.some(link => /erogamescape|howlongtobeat|wikidata|wikipedia|kungal|infoseek/.test(link.url)));
+  assert.ok(links.official_links.every(link => !/patch\.moe\/$/.test(link.url)));
+  assert.ok(links.official_links.every(link => !link.url.includes("#")));
+  assert.deepEqual(rowFor({ next: { links: ["https://harukaze-soft.com/monkeys/dl.html#trial"] } }).official_links,
+    [{ url: "https://harukaze-soft.com/monkeys/dl.html", source: "nextmoe", label: "体验版 / 补丁" }]);
+  assert.deepEqual(links.field_provenance.official_links, ["bangumi", "dlsite", "nextmoe", "steam", "vndb"]);
+  assert.equal(rowFor({}).field_provenance.official_links, null);
+  assert.equal(rowFor({ next: { links: ["https://example.com/"] } }).field_provenance.official_links, "nextmoe");
+  pass("official_link_filter_normalized_identity_labels_and_provenance", { labels: linkCases.length });
+
+  const asset = (name, width, height, extra = {}) => ({ url: `https://images.example/${name}`, width, height, ...extra });
+  const media = rowFor({ next: { cover: asset("thumbnail", 350, 500, { portrait_pinned: true }),
+    covers: [asset("portrait", 600, 900), asset("portrait-pinned", 720, 1080, { portrait_pinned: true }), asset("larger", 800, 1200),
+      asset("explicit", 2000, 1200, { sexual: "explicit" })], cover_sfw: asset("safe", 600, 900), banner: asset("low-banner", 256, 144),
+    screenshots: [asset("small", 640, 480), asset("large-first", 1920, 1080, { sexual: "safe" }), asset("large-second", 1920, 1080, { sexual: "safe" })] } }).media_candidates;
+  assert.deepEqual(media.map(m => m.kind), ["cover", "cover_sfw", "banner", "screenshot", "screenshot", "screenshot"]);
+  assert.ok(media[0].url.endsWith("portrait-pinned"));
+  assert.ok(media[2].url.endsWith("large-first"));
+  assert.deepEqual(media.filter(m => m.kind === "screenshot").map(m => m.width), [1920, 1920, 640]);
+  assert.ok(media[3].url.endsWith("large-first"));
+  const medium = rowFor({ next: { cover: asset("tiny", 256, 366, { portrait_pinned: true }), covers: [asset("clear", 448, 640)] } });
+  assert.ok(medium.media_candidates[0].url.endsWith("clear"));
+  const same = rowFor({ next: { cover: asset("shared", 1126, 844), banner: asset("shared", 1126, 844), covers: [asset("other", 640, 480)] } });
+  assert.ok(same.media_candidates.find(m => m.kind === "banner").url.endsWith("other"));
+  const lowOnly = rowFor({ next: { screenshots: [asset("a", 256, 144), asset("b", 560, 420, { sexual: "explicit" })] } });
+  assert.ok(lowOnly.media_candidates.find(m => m.kind === "banner").url.endsWith("b"));
+  const fallback = rowFor({ next: { cover: { url: "javascript:alert(1)" } }, vn: { image: { url: "https://images.example/vn", dims: [400, 600] } } });
+  assert.equal(fallback.media_candidates[0].source, "vndb");
+  assert.equal(rowFor({ bg: { images: { large: "https://images.example/bg" } } }).media_candidates[0].source, "bangumi");
+  const duplicateCover = rowFor({ next: { cover: { url: "https://images.example/portrait" },
+    covers: [asset("portrait", 600, 900, { portrait_pinned: true })], cover_sfw: asset("portrait", 600, 900),
+    banner: asset("valid-banner", 1280, 720), screenshots: [asset("bigger", 1920, 1080)] } });
+  assert.deepEqual([duplicateCover.media_candidates[0].width, duplicateCover.media_candidates[0].height], [600, 900]);
+  assert.ok(!duplicateCover.media_candidates.some(media => media.kind === "cover_sfw"));
+  assert.ok(duplicateCover.media_candidates.find(media => media.kind === "banner").url.endsWith("valid-banner"));
+  pass("portrait_cover_hd_banner_and_resolution_ordering");
+
+  const release = rowFor({ parsed: { edition_tags: ["18禁ゲーム", "一般ゲーム", "同人ゲーム", "Deluxe", "Deluxe"],
+    localization_groups: ["汉化组", "Ren'Py Rewrite", "renpy rewrite"] } }).releases[0];
+  assert.deepEqual(release.edition_tags, ["Deluxe", "Ren'Py Rewrite", "renpy rewrite"]);
+  assert.deepEqual(release.localization_groups, ["汉化组"]);
+  pass("release_category_tags_removed_and_engine_rewrites_relocated");
 }
 
 async function main() {
   const opts = options(process.argv.slice(2), { "write-report": { type: "boolean", default: false }, "rules-only": { type: "boolean", default: false } });
   ruleRegressions();
   if (opts["rules-only"]) { console.log(JSON.stringify({ outcome: "PASS", assertions: assertions.length, mode: "offline-rules" })); return; }
-  const exportPath = opts.all ? "data/exports/mvp_all_v2.jsonl" : "data/exports/mvp_sample_v2.jsonl";
-  const deterministicPath = opts.all ? "data/exports/.determinism_all_v2.jsonl" : "data/exports/.determinism_sample_v2.jsonl";
+  temporaryDirectory = await mkdtemp(join(tmpdir(), "moon_e2e_export_"));
+  const exportPath = join(temporaryDirectory, "export.jsonl");
+  const deterministicPath = join(temporaryDirectory, "determinism.jsonl");
   const spec = await targetSpec(opts);
   const data = await snapshot(opts);
   const initial = await fingerprints();
@@ -202,6 +409,56 @@ async function main() {
   pass("verified_quota_intervals", { authenticated_ms: requestIntervals(true), anonymous_ms: requestIntervals(false) });
 
   const result = buildExport(data);
+  const byNextId = new Map(result.rows.map(row => [row.external_refs.find(ref => ref.source === "nextmoe")?.external_id, row]));
+  if (!opts.all) {
+    assert.equal(result.rows.length, 28);
+    assert.deepEqual([...byNextId].filter(([, row]) => row.content_rating === "sfw").map(([id]) => id).sort(), ["1264", "5007", "9485", "950"]);
+    assert.equal(result.rows.filter(row => row.content_rating === "nsfw").length, 24);
+    pass("sample_four_all_ages_and_twenty_four_adult_works", { sfw_nextmoe_ids: ["950", "1264", "5007", "9485"], adult_release_2922_preserved: true });
+  }
+  assert.ok(byNextId.get("950").titles.some(title => title.lang === "ja" && title.value === "魔法使いの夜"));
+  for (const id of ["950", "1264"]) {
+    const row = byNextId.get(id);
+    const japanese = row.intros.find(intro => intro.lang === "ja");
+    assert.ok(japanese);
+    assert.ok(!japanese.value.split(/\n\s*\n/).some(para => nativeChinese(para)));
+    const chinese = row.intros.find(intro => intro.lang === "zh-Hans");
+    assert.ok(nativeChinese(chinese.value));
+    assert.equal(chinese.is_machine, false); assert.equal(chinese.source, "nextmoe");
+  }
+  for (const id of ["288", "357"]) {
+    const japanese = byNextId.get(id).intros.find(intro => intro.lang === "ja");
+    assert.equal(japanese.source, "bangumi"); assert.equal(japanese.is_machine, false);
+    assert.ok(nativeJapanese(japanese.value)); assert.ok(!/。 /.test(japanese.value));
+  }
+  pass("sample_native_chinese_recovery_and_japanese_fallback", { chinese_recovered: ["950", "1264"], bangumi_japanese: ["288", "357"] });
+  for (const [id, width, height] of [["2481", 600, 900], ["37259", 448, 640], ["2922", 720, 1080]]) {
+    const cover = byNextId.get(id).media_candidates.find(media => media.kind === "cover");
+    assert.deepEqual([cover.width, cover.height], [width, height]);
+  }
+  for (const id of ["1264", "9485", "2922", "120", "131", "210769"]) {
+    const row = byNextId.get(id);
+    const banner = row.media_candidates.find(media => media.kind === "banner");
+    assert.ok(banner?.width >= 640 && banner.width > banner.height, `HD banner ${id}`);
+    assert.notEqual(banner.url, row.media_candidates.find(media => media.kind === "cover")?.url);
+  }
+  for (const row of result.rows) {
+    assert.ok(!row.external_refs.some(ref => ref.source === "curated"));
+    assert.ok(row.external_refs.filter(ref => ref.source === "howlongtobeat").every(ref => ref.entity_kind === "work"));
+    assert.ok(row.companies.every(company => ["developer", "publisher"].includes(company.role)));
+    assert.ok(row.official_links.every(link => typeof link.label === "string" && link.label));
+    assert.ok(row.official_links.every(link => !link.url.includes("#")), `Fragment in official_links for ${row.title_primary}`);
+    assert.ok(Object.hasOwn(row.field_provenance, "aliases")); assert.ok(Object.hasOwn(row.field_provenance, "official_links"));
+    const screenshots = row.media_candidates.filter(media => media.kind === "screenshot");
+    assert.ok(screenshots.every((media, index) => index === 0 || (screenshots[index - 1].width ?? 0) * (screenshots[index - 1].height ?? 0) >= (media.width ?? 0) * (media.height ?? 0)));
+    for (const release of row.releases) {
+      assert.ok(!release.edition_tags.some(tag => ["18禁ゲーム", "一般ゲーム", "同人ゲーム"].includes(tag)));
+      assert.ok(!release.localization_groups.some(group => /^ren'?py\s*rewrite$/i.test(group)));
+    }
+  }
+  assert.ok(!byNextId.get("89").aliases.includes("Raspberry Cube Vocal Album"));
+  assert.ok(byNextId.get("288").official_links.some(link => link.url === "https://harukaze-soft.com/monkeys/dl.html" && link.label === "体验版 / 补丁"));
+  pass("sample_hd_media_and_normalized_export_contract", { works: result.rows.length });
   const exported = new Map(result.rows.flatMap(row => row.releases.flatMap(release => release.mirrors.map(mirror => [mirror.source_key, row]))));
   assert.ok(!exported.has(collection.unit.source_key)); assert.ok(!exported.has(short.unit.source_key));
   for (const id of ["U0359", "U0802"]) {
@@ -214,7 +471,7 @@ async function main() {
     assert.equal(next.response.intros.find(i => i.lang === "zh-Hans").is_machine, true);
     const bgId = work.selected_refs.find(ref => ref.source === "bangumi").external_id;
     const bg = data.cache.find(c => c.source === "bangumi" && c.kind === "detail" && String(c.response.id) === bgId);
-    assert.equal(intro.value, chineseSummary(bg.response.summary)); assert.ok(bg.response.summary.trim().startsWith(intro.value)); assert.ok(nativeChinese(intro.value));
+    assert.equal(intro.value, chineseSummary(bg.response.summary)); assert.ok(cleanIntroText(bg.response.summary).startsWith(intro.value)); assert.ok(nativeChinese(intro.value));
     pass(`${id}_native_chinese_upgrade`, { nextmoe_id: nextId, bangumi_id: bgId, source: "bangumi", length: intro.value.length });
   }
 
@@ -241,7 +498,7 @@ RAISE EXCEPTION 'Transient failure created a cache row'; END IF; END $test$;`, a
 
   async function rejectedSnapshot(label, mutation, params, message) {
     const altered = await readSnapshot({ ...spec, ...params }, { sql: mutation + SNAPSHOT_SQL, readOnly: false, rollback: true });
-    const file = `data/exports/.rejected_${label}.jsonl`;
+    const file = join(temporaryDirectory, `rejected_${label}.jsonl`);
     await assert.rejects(access(file), { code: "ENOENT" });
     await assert.rejects(exportData(altered, { out: file }), message);
     await assert.rejects(access(file), { code: "ENOENT" });
@@ -370,7 +627,6 @@ DO $test$ BEGIN IF EXISTS (SELECT FROM jsonb_array_elements({{json}}->'works') i
   const secondBytes = await readFile(deterministicPath);
   assert.ok(firstBytes.equals(secondBytes));
   assert.equal(once.bytes, twice.bytes);
-  await unlink(deterministicPath);
   pass("deterministic_export_bytes", { bytes: firstBytes.length, sha256: once.stats.sha256 });
   let multipart = 0;
   for (const unit of data.units.filter(u => u.parsed.is_multipart && exported.has(u.source_key))) {
@@ -418,4 +674,5 @@ DO $test$ BEGIN IF EXISTS (SELECT FROM jsonb_array_elements({{json}}->'works') i
   console.log(JSON.stringify({ outcome: "PASS", assertions: assertions.length, stats, export: once.stats, report: "data/staging_reports/sample_40_report.md" }, null, 2));
 }
 
-main().catch(error => { console.error(`Pipeline regression failed: ${error.stack}`); process.exitCode = 1; });
+main().catch(error => { console.error(`Pipeline regression failed: ${error.stack}`); process.exitCode = 1; })
+  .finally(async () => { if (temporaryDirectory) await rm(temporaryDirectory, { recursive: true, force: true }); });
