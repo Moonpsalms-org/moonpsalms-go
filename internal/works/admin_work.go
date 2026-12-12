@@ -145,6 +145,7 @@ func (s *Service) UpdateWork(ctx context.Context, raw string, p WorkPatch) (Admi
 			Channel:       row.Channel,
 			Title:         row.Title,
 			ContentRating: row.ContentRating,
+			Companies:     view.Companies,
 			OfficialLinks: view.OfficialLinks}); err != nil {
 			return err
 		}

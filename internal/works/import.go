@@ -34,6 +34,7 @@ func (s *Service) UpsertFromImport(ctx context.Context, a ImportAggregate) (Impo
 	if err := validateImport(a); err != nil {
 		return ImportResult{}, err
 	}
+	a.Companies = NormalizeImportCompanies(a.Companies)
 	fields, err := marshalWorkFields(a)
 	if err != nil {
 		return ImportResult{}, err
@@ -391,18 +392,33 @@ func mergeLinks(existing []byte, incoming []ImportLink) ([]byte, error) {
 		}
 	}
 	links := make([]json.RawMessage, 0, len(prior)+len(incoming))
+	seen := map[string]bool{}
 	for _, raw := range prior {
 		var entry struct {
 			Origin string `json:"origin"`
+			URL    string `json:"url"`
 		}
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			return nil, err
 		}
 		if entry.Origin == "manual" {
 			links = append(links, raw)
+			seen[officialLinkKey(entry.URL)] = true
 		}
 	}
 	for _, link := range incoming {
+		key := officialLinkKey(link.URL)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		if link.Label != nil {
+			label := strings.TrimSpace(*link.Label)
+			link.Label = nil
+			if label != "" {
+				link.Label = &label
+			}
+		}
 		raw, err := json.Marshal(struct {
 			ImportLink
 			Origin string `json:"origin"`
@@ -421,6 +437,11 @@ func validateImport(a ImportAggregate) error {
 	}
 	if len(a.Releases) == 0 {
 		return fmt.Errorf("%w: releases are required", ErrInvalidImport)
+	}
+	for _, company := range a.Companies {
+		if strings.TrimSpace(company.Name) == "" || !slices.Contains([]string{"developer", "publisher", "circle", "brand"}, company.Role) {
+			return fmt.Errorf("%w: invalid company", ErrInvalidImport)
+		}
 	}
 	for _, r := range a.Releases {
 		if strings.TrimSpace(r.ReleaseKey) == "" {
@@ -445,6 +466,24 @@ func validateImport(a ImportAggregate) error {
 		}
 	}
 	return nil
+}
+
+// NormalizeImportCompanies maps legacy JSONL v1.0 producer roles to developer
+// and removes duplicate (name, role) pairs in source order without mutating input.
+// Callers must validate roles before accepting untrusted import data.
+func NormalizeImportCompanies(input []Company) []Company {
+	companies := make([]Company, 0, len(input))
+	seen := map[Company]bool{}
+	for _, company := range input {
+		if company.Role == "circle" || company.Role == "brand" {
+			company.Role = "developer"
+		}
+		if !seen[company] {
+			seen[company] = true
+			companies = append(companies, company)
+		}
+	}
+	return companies
 }
 
 type workJSON struct{ titles, intros, companies []byte }

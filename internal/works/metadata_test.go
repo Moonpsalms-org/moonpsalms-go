@@ -158,3 +158,20 @@ func TestMetadataFillPlanProtectsBlanksLocksAndRating(t *testing.T) {
 		}
 	}
 }
+
+func TestMetadataSuggestionDeduplicatesLinksAndCompanyRoles(t *testing.T) {
+	label := "官方网站"
+	in := MetadataSuggestion{
+		Companies: []Company{{Name: "Studio", Role: "brand"}, {Name: "Studio", Role: "developer"}, {Name: "Studio", Role: "publisher"}},
+		OfficialLinks: []ImportLink{
+			{URL: "https://www.example.test/game/index.html?b=2&a=1", Label: &label},
+			{URL: "http://EXAMPLE.test/game/?a=1&b=2"},
+			{URL: "https://example.test/game?a=2&b=2"},
+		},
+	}
+	got := normalizeFillSuggestion(in, "nextmoe")
+	want := []Company{{Name: "Studio", Role: "developer"}, {Name: "Studio", Role: "publisher"}}
+	if !slices.Equal(got.Companies, want) || len(got.OfficialLinks) != 2 || got.OfficialLinks[0].Label == nil || *got.OfficialLinks[0].Label != label || got.OfficialLinks[0].Source != "nextmoe" {
+		t.Fatalf("normalized suggestion: got %+v, want companies=%v and two unique links with first label", got, want)
+	}
+}

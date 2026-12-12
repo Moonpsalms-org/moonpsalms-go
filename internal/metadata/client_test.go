@@ -24,7 +24,7 @@ func TestSourceNormalizationAndRequests(t *testing.T) {
 	}{
 		{" VNDB ", " V12 ", "POST", "/kana/vn", `{"results":[{"title":"Fallback","alttitle":"Other","released":"2025-01","description":" [b]Intro[/b] [url=https://example.test]link[/url] ","titles":[{"lang":"en","title":"Main","main":true},{"lang":"ja","title":"日本語"},{"lang":"zh-Hans","title":"中文"},{"lang":"ja","title":"日本語"},{"lang":"en","title":" "}],"developers":[{"name":"English","original":" 原名 "},{"name":" Second "},{"name":" "}]}]}`, "中文", "", []string{"Main", "Other", "日本語"}},
 		{"BANGUMI", "12", "GET", "/v0/subjects/12", `{"name_cn":" 中文 ","name":"日本語","summary":" 简介 ","date":" 2025 ","nsfw":false}`, "中文", "sfw", []string{"日本語"}},
-		{"NextMoe", "12", "GET", "/v2/catalog/works/12", `{"display_name":"Fallback","localized":{"ja":{"value":"日本語"},"zh-Hans":{"value":"机翻","is_machine":true}},"titles":[{"lang":"zh-Hans","value":"中文"},{"lang":"ja","title":"日本語"},{"lang":"en","value":"Machine","is_machine":true},{"lang":"","value":"Ignore"}],"intros":[{"lang":"zh-Hans","value":"Machine","is_machine":true},{"lang":"en","value":"English machine","is_machine":true},{"lang":"zh-Hans","value":"Native"},{"lang":"zh-Hans","value":"Later native"}],"release_date":" 2025 ","companies":[{"display_name":" A ","attribution_role":"publisher","company_kind":"developer"},{"display_name":"B","company_kind":"developer"},{"display_name":"C"},{"display_name":" "}],"links":[123,"https://b.example.test/?token=hidden&api_key=k&password=p&secret=s&q=1",{"href":"https://a.example.test"},{"url":"https://b.example.test/?q=1"},"https://frag.example.test/#section","ftp://bad.test","https://user:pass@bad.test",{"url":"https://a.example.test"}],"content_rating":"all_ages","content_limit":"nsfw"}`, "中文", "nsfw", []string{"日本語"}},
+		{"NextMoe", "12", "GET", "/v2/catalog/works/12", `{"display_name":"Fallback","localized":{"ja":{"value":"日本語"},"zh-Hans":{"value":"机翻","is_machine":true}},"titles":[{"lang":"zh-Hans","value":"中文"},{"lang":"ja","title":"日本語"},{"lang":"en","value":"Machine","is_machine":true},{"lang":"","value":"Ignore"}],"intros":[{"lang":"zh-Hans","value":"Machine","is_machine":true},{"lang":"en","value":"English machine","is_machine":true},{"lang":"zh-Hans","value":"Native"},{"lang":"zh-Hans","value":"Later native"}],"release_date":" 2025 ","companies":[{"display_name":" A ","attribution_role":"publisher","company_kind":"developer"},{"display_name":"B","company_kind":"developer"},{"display_name":"C"},{"display_name":" "}],"links":[123,"https://b.example.test/?token=hidden&api_key=k&password=p&secret=s&q=1",{"href":"https://a.example.test"},{"url":"https://b.example.test/?q=1"},"https://frag.example.test/#section","ftp://bad.test","https://user:pass@bad.test",{"url":"https://a.example.test"}],"content_rating":"all_ages","content_limit":"nsfw"}`, "中文", "nsfw", []string{"Ignore", "日本語"}},
 	} {
 		t.Run(strings.TrimSpace(tt.source), func(t *testing.T) {
 			var requests atomic.Int32
@@ -82,7 +82,7 @@ func TestSourceNormalizationAndRequests(t *testing.T) {
 					t.Fatalf("Bangumi normalization: %+v", got)
 				}
 			case "nextmoe":
-				if len(got.Titles) != 2 || len(got.Intros) != 2 || got.Intros[1].Value != "Native" || got.Intros[1].IsMachine || !got.Intros[0].IsMachine || len(got.Companies) != 3 || got.Companies[0].Role != "publisher" || got.Companies[2].Role != "developer" || !slices.Equal(got.OfficialLinks, []metadata.Link{{URL: "https://a.example.test", Source: "nextmoe"}, {URL: "https://b.example.test/?q=1", Source: "nextmoe"}}) {
+				if len(got.Titles) != 2 || len(got.Intros) != 2 || got.Intros[1].Value != "Native" || got.Intros[1].IsMachine || !got.Intros[0].IsMachine || len(got.Companies) != 3 || got.Companies[0].Role != "publisher" || got.Companies[2].Role != "developer" || !slices.Equal(got.OfficialLinks, []metadata.Link{{URL: "https://a.example.test", Source: "nextmoe", Label: "官方网站"}, {URL: "https://b.example.test/?q=1", Source: "nextmoe", Label: "官方网站"}}) {
 					t.Fatalf("NextMoe normalization: %+v", got)
 				}
 			}
@@ -345,7 +345,7 @@ func TestUpstreamSanitizesNULAndInvalidUTF8(t *testing.T) {
 			if tt.wantCompany != "" && (len(got.Companies) != 1 || got.Companies[0].Name != tt.wantCompany) {
 				t.Fatalf("sanitized companies: got %+v, want %q", got.Companies, tt.wantCompany)
 			}
-			if tt.source == "nextmoe" && !slices.Equal(got.OfficialLinks, []metadata.Link{{URL: "https://good.example.test", Source: "nextmoe"}}) {
+			if tt.source == "nextmoe" && !slices.Equal(got.OfficialLinks, []metadata.Link{{URL: "https://good.example.test", Source: "nextmoe", Label: "官方网站"}}) {
 				t.Fatalf("nextmoe links with NUL: got %+v, want only good link", got.OfficialLinks)
 			}
 		})

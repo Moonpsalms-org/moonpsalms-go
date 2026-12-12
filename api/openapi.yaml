@@ -2055,7 +2055,7 @@ components:
       required: [name, role]
       properties:
         name: {type: string}
-        role: {type: string}
+        role: {type: string, enum: [developer, publisher]}
     OfficialLink:
       type: object
       additionalProperties: false

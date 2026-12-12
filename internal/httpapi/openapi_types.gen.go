@@ -360,6 +360,24 @@ func (e AdminWorkSummaryPublicationState) Valid() bool {
 	}
 }
 
+// Defines values for CompanyRole.
+const (
+	Developer CompanyRole = "developer"
+	Publisher CompanyRole = "publisher"
+)
+
+// Valid indicates whether the value is a known member of the CompanyRole enum.
+func (e CompanyRole) Valid() bool {
+	switch e {
+	case Developer:
+		return true
+	case Publisher:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthOKStatus.
 const (
 	Ok HealthOKStatus = "ok"
@@ -1303,9 +1321,12 @@ type AdminWorkSummaryPublicationState string
 
 // Company defines model for Company.
 type Company struct {
-	Name string `json:"name"`
-	Role string `json:"role"`
+	Name string      `json:"name"`
+	Role CompanyRole `json:"role"`
 }
+
+// CompanyRole defines model for Company.Role.
+type CompanyRole string
 
 // DownloadFile defines model for DownloadFile.
 type DownloadFile struct {

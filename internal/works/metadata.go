@@ -66,10 +66,15 @@ func normalizeFillSuggestion(in MetadataSuggestion, source string) MetadataSugge
 	for _, value := range in.Companies {
 		value.Name = cleanMetadataText(value.Name)
 		value.Role = cleanMetadataText(value.Role)
+		if value.Role != "publisher" {
+			value.Role = "developer"
+		}
 		if value.Name != "" {
 			out.Companies = append(out.Companies, value)
 		}
 	}
+	out.Companies = NormalizeImportCompanies(out.Companies)
+	seenLinks := map[string]bool{}
 	for _, value := range in.OfficialLinks {
 		value.URL = strings.TrimSpace(value.URL)
 		value.Source = source
@@ -81,7 +86,9 @@ func normalizeFillSuggestion(in MetadataSuggestion, source string) MetadataSugge
 				value.Label = &cleaned
 			}
 		}
-		if utf8.ValidString(value.URL) && safeAdminURL(value.URL) {
+		key := officialLinkKey(value.URL)
+		if utf8.ValidString(value.URL) && safeAdminURL(value.URL) && !seenLinks[key] {
+			seenLinks[key] = true
 			out.OfficialLinks = append(out.OfficialLinks, value)
 		}
 	}

@@ -55,7 +55,7 @@ func adminWorkDTO(v works.AdminWork, base string) AdminWork {
 	}
 	for _, x := range v.Companies {
 		response.Companies = append(response.Companies, Company{Name: x.Name,
-			Role: x.Role})
+			Role: CompanyRole(x.Role)})
 	}
 	for _, x := range v.OfficialLinks {
 		response.OfficialLinks = append(response.OfficialLinks, AdminOfficialLink{Url: x.URL,

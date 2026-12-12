@@ -20,6 +20,7 @@ var (
 	validResourceRoles       = []string{"main", "dlc", "patch", "ost", "artbook_extra", "save", "doc", "mod", "tool", "other"}
 	validLocalizationTypes   = []string{"raw", "fan_zh", "official_zh", "ai_or_mtl", "none", "unknown", "multi"}
 	validPlatformsOrSources  = []string{"pc", "krkr", "tyranor", "ons", "android", "psp", "switch", "macos", "linux", "other", "none", "steam", "dl", "dvd_bd", "emulator"}
+	validCompanyRoles        = []string{"developer", "publisher", "circle", "brand"}
 )
 
 // Parse validates one JSONL v1.0 record and verifies its canonical content hash.
@@ -74,7 +75,7 @@ func (r Row) Validate() error {
 		}
 	}
 	for _, c := range r.Companies {
-		if c.Name == "" || c.Role == "" {
+		if strings.TrimSpace(c.Name) == "" || !slices.Contains(validCompanyRoles, c.Role) {
 			return fmt.Errorf("%w: invalid company", ErrInvalidRecord)
 		}
 	}
@@ -157,7 +158,7 @@ func (r Row) Aggregate(channel string) works.ImportAggregate {
 		Aliases:         r.Aliases,
 		Intros:          r.Intros,
 		ReleaseDate:     r.ReleaseDate,
-		Companies:       r.Companies,
+		Companies:       works.NormalizeImportCompanies(r.Companies),
 		ContentRating:   r.ContentRating,
 		FieldProvenance: r.FieldProvenance,
 		ContentHash:     r.ContentHash,

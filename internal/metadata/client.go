@@ -26,7 +26,7 @@ type Text struct {
 	IsMachine           bool
 }
 type Company struct{ Name, Role string }
-type Link struct{ URL, Source string }
+type Link struct{ URL, Source, Label string }
 
 // Suggestion contains data for administrator review, with caller-owned arrays.
 // ContentRating is advisory and must never be applied by a blank-field fill.
@@ -232,5 +232,6 @@ func (c *Client) redact(s *Suggestion) {
 	}
 	for i := range s.OfficialLinks {
 		s.OfficialLinks[i].URL = clean(s.OfficialLinks[i].URL)
+		s.OfficialLinks[i].Label = clean(s.OfficialLinks[i].Label)
 	}
 }

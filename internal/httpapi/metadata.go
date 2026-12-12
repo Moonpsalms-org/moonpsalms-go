@@ -108,13 +108,19 @@ func metadataInput(v metadata.Suggestion) works.MetadataSuggestion {
 	text := func(t metadata.Text) works.LocalizedText {
 		return works.LocalizedText{Lang: t.Lang, Value: t.Value, IsMachine: t.IsMachine, Source: t.Source}
 	}
-	return works.MetadataSuggestion{Title: v.Title, ReleaseDate: v.ReleaseDate, ContentRating: v.ContentRating, Titles: convertSlice(v.Titles, text), Intros: convertSlice(v.Intros, text), Aliases: append([]string{}, v.Aliases...), Companies: convertSlice(v.Companies, func(c metadata.Company) works.Company { return works.Company{Name: c.Name, Role: c.Role} }), OfficialLinks: convertSlice(v.OfficialLinks, func(l metadata.Link) works.ImportLink { return works.ImportLink{URL: l.URL, Source: l.Source} })}
+	return works.MetadataSuggestion{Title: v.Title, ReleaseDate: v.ReleaseDate, ContentRating: v.ContentRating, Titles: convertSlice(v.Titles, text), Intros: convertSlice(v.Intros, text), Aliases: append([]string{}, v.Aliases...), Companies: convertSlice(v.Companies, func(c metadata.Company) works.Company { return works.Company{Name: c.Name, Role: c.Role} }), OfficialLinks: convertSlice(v.OfficialLinks, func(l metadata.Link) works.ImportLink {
+		link := works.ImportLink{URL: l.URL, Source: l.Source}
+		if l.Label != "" {
+			link.Label = &l.Label
+		}
+		return link
+	})}
 }
 func metadataSuggestionDTO(v works.MetadataSuggestion) MetadataSuggestion {
 	text := func(t works.LocalizedText) LocalizedText {
 		return LocalizedText{Lang: t.Lang, Value: t.Value, IsMachine: t.IsMachine, Source: t.Source}
 	}
-	response := MetadataSuggestion{Title: v.Title, ContentRating: MetadataSuggestionContentRating(v.ContentRating), Titles: convertSlice(v.Titles, text), Intros: convertSlice(v.Intros, text), Aliases: append([]string{}, v.Aliases...), Companies: convertSlice(v.Companies, func(c works.Company) Company { return Company{Name: c.Name, Role: c.Role} }), OfficialLinks: convertSlice(v.OfficialLinks, func(l works.ImportLink) OfficialLink {
+	response := MetadataSuggestion{Title: v.Title, ContentRating: MetadataSuggestionContentRating(v.ContentRating), Titles: convertSlice(v.Titles, text), Intros: convertSlice(v.Intros, text), Aliases: append([]string{}, v.Aliases...), Companies: convertSlice(v.Companies, func(c works.Company) Company { return Company{Name: c.Name, Role: CompanyRole(c.Role)} }), OfficialLinks: convertSlice(v.OfficialLinks, func(l works.ImportLink) OfficialLink {
 		return OfficialLink{Url: l.URL, Source: l.Source, Label: l.Label}
 	})}
 	if v.ReleaseDate != "" {

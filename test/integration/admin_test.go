@@ -83,6 +83,10 @@ func TestAdminWorkPatchMatrix(t *testing.T) {
 		{name: "blank slug", p: works.WorkPatch{Slug: adminField(" \t")}, wantErr: works.ErrInvalidRequest},
 		{name: "same normalized value", p: works.WorkPatch{Title: adminField(" Original "), ReleaseDate: adminField(" 2025 ")}},
 		{name: "same JSONB", p: works.WorkPatch{Companies: adminField([]works.Company{{Name: "Studio", Role: "developer"}})}},
+		{name: "blank company name", p: works.WorkPatch{Companies: adminField([]works.Company{{Name: " \t", Role: "developer"}})}, wantErr: works.ErrInvalidRequest},
+		{name: "legacy company role", p: works.WorkPatch{Companies: adminField([]works.Company{{Name: "Studio", Role: "circle"}})}, wantErr: works.ErrInvalidRequest},
+		{name: "unknown company role", p: works.WorkPatch{Companies: adminField([]works.Company{{Name: "Studio", Role: "random"}})}, wantErr: works.ErrInvalidRequest},
+		{name: "valid publisher", p: works.WorkPatch{Companies: adminField([]works.Company{{Name: "Studio", Role: "publisher"}})}, changed: true, lock: "companies"},
 		{name: "changed field locks", p: works.WorkPatch{Title: adminField("Edited")}, changed: true, lock: "title"},
 		{name: "unlock actual", p: works.WorkPatch{UnlockFields: []string{"title"}}, changed: true, check: func(t *testing.T, w works.AdminWork) {
 			if slices.Contains(w.LockedFields, "title") {

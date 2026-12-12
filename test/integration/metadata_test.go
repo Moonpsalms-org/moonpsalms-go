@@ -245,7 +245,11 @@ func TestMetadataFillSanitizesUpstreamNULAndMixedPriorities(t *testing.T) {
 	// Verify end-to-end HTTP upstream JSON containing \u0000 persists cleanly into PostgreSQL TEXT & JSONB.
 	nulWork := adminDraft(t, s, "NUL target")
 	execSQL(t, pool, `UPDATE works SET title=' ',locked_fields='{}' WHERE id=$1`, nulWork.ID)
-	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v2/catalog/works/") {
+			io.WriteString(writer, `{"companies":[{"display_name":"Studio","attribution_role":"brand"},{"display_name":"Studio","attribution_role":"developer"},{"display_name":"DLsite","attribution_role":"publisher"}],"links":["https://store.steampowered.com/app/42/index.html?","https://www.store.steampowered.com/app/42/","https://www.wikipedia.org/wiki/42"]}`)
+			return
+		}
 		io.WriteString(writer, `{"name_cn":"Clean\u0000Title","name":"Orig\u0000Title","summary":"Intro\u0000Body","date":"2025\u0000-06","nsfw":true}`)
 	}))
 	defer upstream.Close()
@@ -260,7 +264,7 @@ func TestMetadataFillSanitizesUpstreamNULAndMixedPriorities(t *testing.T) {
 	cookie := &http.Cookie{Name: httpapi.SessionCookieName, Value: session.Token}
 	router, err := httpapi.NewRouter(pool, s, sessions, nil, s, httpapi.RouterOptions{
 		AllowedOrigins:  []string{"https://admin.example.test"},
-		MetadataFetcher: metadata.NewClient(metadata.Options{BangumiBaseURL: upstream.URL}),
+		MetadataFetcher: metadata.NewClient(metadata.Options{BangumiBaseURL: upstream.URL, NextMoeBaseURL: upstream.URL}),
 	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -273,4 +277,24 @@ func TestMetadataFillSanitizesUpstreamNULAndMixedPriorities(t *testing.T) {
 	if !fillResp.Applied || fillResp.Work.Title != "CleanTitle" || fillResp.Work.ReleaseDate == nil || *fillResp.Work.ReleaseDate != "2025-06" || len(fillResp.Work.Intros) != 1 || fillResp.Work.Intros[0].Value != "IntroBody" || fillResp.Work.ContentRating != "sfw" {
 		t.Fatalf("HTTP NUL fill result: %+v", fillResp)
 	}
+	t.Run("NextMoe quality survives HTTP and persistence", func(t *testing.T) {
+		work := adminDraft(t, s, "Quality target")
+		resp := mediaHTTPRequest(t, router, cookie, "POST", "/api/admin/works/"+work.ID+"/metadata-fill", strings.NewReader(`{"source":"nextmoe","external_id":"42","apply":true}`), "application/json", 200)
+		var result httpapi.MetadataFillResponse
+		if err := json.Unmarshal(resp.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if !result.Applied || len(result.Suggestion.OfficialLinks) != 1 || len(result.Work.OfficialLinks) != 1 || len(result.Work.Companies) != 1 || result.Work.Companies[0].Role != httpapi.Developer {
+			t.Fatalf("HTTP normalized metadata: got %+v", result)
+		}
+		for _, link := range []*string{result.Suggestion.OfficialLinks[0].Label, result.Work.OfficialLinks[0].Label} {
+			if link == nil || *link != "Steam" {
+				t.Fatalf("link label: got %v, want Steam", link)
+			}
+		}
+		persisted, err := s.GetAdminWork(t.Context(), work.ID)
+		if err != nil || len(persisted.OfficialLinks) != 1 || persisted.OfficialLinks[0].Label == nil || *persisted.OfficialLinks[0].Label != "Steam" || !slices.Equal(persisted.Companies, []works.Company{{Name: "Studio", Role: "developer"}}) {
+			t.Fatalf("persisted quality: got %+v err=%v", persisted, err)
+		}
+	})
 }

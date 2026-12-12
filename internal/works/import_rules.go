@@ -3,6 +3,7 @@ package works
 import (
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sayafx/moonpsalms-go/internal/store"
@@ -27,17 +28,75 @@ var resourceRoleLabels = map[string]string{
 	"mod": "Mod", "tool": "工具", "other": "其他",
 }
 
+var platformLabels = map[string]string{
+	"pc": "PC", "krkr": "Kirikiri", "tyranor": "Tyranor", "ons": "ONScripter",
+	"android": "Android", "psp": "PSP", "switch": "Switch", "macos": "macOS",
+	"linux": "Linux", "other": "其他平台", "none": "无平台",
+}
+
+var localizationTypeLabels = map[string]string{
+	"official_zh": "官方中文", "fan_zh": "民间汉化", "raw": "原版生肉",
+	"ai_or_mtl": "机翻/AI汉化", "none": "无语言依赖", "unknown": "语言未知",
+}
+
+func channelEditionTag(tag string) string {
+	key := strings.ToLower(strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, tag))
+	switch key {
+	case "steam", "steam版":
+		return "Steam 版"
+	case "dl", "dl版":
+		return "DL 版"
+	case "dvd_bd", "dvd/bd", "dvd/bd版":
+		return "DVD/BD 版"
+	}
+	return ""
+}
+
+func isEngineRewrite(value string) bool {
+	value = strings.ToLower(strings.Join(strings.Fields(value), " "))
+	return strings.Contains(value, "ren'py rewrite") || strings.Contains(value, "renpy rewrite")
+}
+
 func normalizeRelease(r ImportRelease, rating string, prior store.ResourceRelease) releaseValues {
 	v := releaseValues{
 		DisplayGroup:       "extra",
 		ResourceRole:       r.ResourceRole,
 		Languages:          r.Languages,
 		GameVersion:        nullable(r.GameVersion),
-		LocalizationGroups: r.LocalizationGroups,
+		LocalizationGroups: []string{},
 		LocalizationType:   r.LocalizationType,
 		Platform:           r.PlatformOrSource,
-		EditionTags:        slices.Clone(r.EditionTags),
+		EditionTags:        []string{},
 		Censorship:         "unknown",
+	}
+	addTag := func(tag string) {
+		tag = strings.TrimSpace(tag)
+		if tag == "" || slices.Contains([]string{"18禁ゲーム", "一般ゲーム", "同人ゲーム"}, tag) {
+			return
+		}
+		if channel := channelEditionTag(tag); channel != "" {
+			tag = channel
+		} else if isEngineRewrite(tag) {
+			tag = "Ren'Py rewrite"
+		}
+		if !slices.Contains(v.EditionTags, tag) {
+			v.EditionTags = append(v.EditionTags, tag)
+		}
+	}
+	for _, tag := range r.EditionTags {
+		addTag(tag)
+	}
+	for _, group := range r.LocalizationGroups {
+		if isEngineRewrite(group) {
+			addTag("Ren'Py rewrite")
+		} else {
+			v.LocalizationGroups = append(v.LocalizationGroups, group)
+		}
 	}
 	if IsLocked(prior.LockedFields, ReleaseFieldLanguages) {
 		v.Languages = prior.Languages
@@ -50,9 +109,7 @@ func normalizeRelease(r ImportRelease, rating string, prior store.ResourceReleas
 	}
 	switch v.Platform {
 	case "steam", "dl", "dvd_bd":
-		if !slices.Contains(v.EditionTags, v.Platform) {
-			v.EditionTags = append(v.EditionTags, v.Platform)
-		}
+		addTag(v.Platform)
 		v.Platform = "pc"
 	case "emulator":
 		v.Platform = "other"
@@ -96,7 +153,16 @@ func normalizeRelease(r ImportRelease, rating string, prior store.ResourceReleas
 			}
 		}
 	}
-	parts := []string{resourceRoleLabels[v.ResourceRole], v.Platform, v.LocalizationType}
+	localization := localizationTypeLabels[v.LocalizationType]
+	if len(v.LocalizationGroups) > 0 {
+		localization += "（" + strings.Join(v.LocalizationGroups, " / ") + "）"
+	}
+	parts := []string{resourceRoleLabels[v.ResourceRole], platformLabels[v.Platform], localization}
+	for _, tag := range v.EditionTags {
+		if channelEditionTag(tag) == "" {
+			parts = append(parts, tag)
+		}
+	}
 	if v.GameVersion.Valid && v.GameVersion.String != "" {
 		parts = append(parts, v.GameVersion.String)
 	}

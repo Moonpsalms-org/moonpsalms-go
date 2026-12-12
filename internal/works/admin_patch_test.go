@@ -53,6 +53,9 @@ func TestAdminInputValidationBeforeDatabase(t *testing.T) {
 		{"NUL title", works.WorkInput{Title: "a\x00b", Channel: "galgame", ContentRating: "sfw"}, "title"},
 		{"unknown channel", works.WorkInput{Title: "Title", Channel: "unknown", ContentRating: "sfw"}, "channel"},
 		{"unknown rating", works.WorkInput{Title: "Title", Channel: "rpg", ContentRating: "unknown"}, "content_rating"},
+		{"blank company name", works.WorkInput{Title: "Title", Channel: "rpg", ContentRating: "sfw", Companies: []works.Company{{Name: " \t", Role: "developer"}}}, "companies"},
+		{"legacy company role", works.WorkInput{Title: "Title", Channel: "rpg", ContentRating: "sfw", Companies: []works.Company{{Name: "Studio", Role: "brand"}}}, "companies"},
+		{"unknown company role", works.WorkInput{Title: "Title", Channel: "rpg", ContentRating: "sfw", Companies: []works.Company{{Name: "Studio", Role: "unknown"}}}, "companies"},
 		{"unsafe official link", works.WorkInput{Title: "Title", Channel: "rpg", ContentRating: "sfw", OfficialLinks: []works.OfficialLink{{ImportLink: works.ImportLink{URL: "https://example.test?token=1", Source: "vndb"}, Origin: "manual"}}}, "official_links"},
 		{"invalid official link origin", works.WorkInput{Title: "Title", Channel: "rpg", ContentRating: "sfw", OfficialLinks: []works.OfficialLink{{ImportLink: works.ImportLink{URL: "https://example.test", Source: "vndb"}, Origin: "scraped"}}}, "official_links"},
 	} {

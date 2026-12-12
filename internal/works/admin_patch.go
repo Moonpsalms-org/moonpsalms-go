@@ -181,6 +181,14 @@ func validateWork(row WorkInput) error {
 	if err := enum("content_rating", row.ContentRating, "sfw", "nsfw"); err != nil {
 		return err
 	}
+	for _, company := range row.Companies {
+		if err := required("companies", company.Name); err != nil {
+			return err
+		}
+		if err := enum("companies", company.Role, "developer", "publisher"); err != nil {
+			return err
+		}
+	}
 	for _, link := range row.OfficialLinks {
 		if !safeAdminURL(link.URL) {
 			return invalid("official_links", "must contain safe HTTP or HTTPS URLs")

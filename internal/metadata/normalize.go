@@ -3,13 +3,10 @@ package metadata
 import (
 	"encoding/json"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 )
-
-var vndbBBCodePattern = regexp.MustCompile(`(?i)\[/?(?:url|b|i|u|s|quote|spoiler|code)(?:=[^\]]*)?\]`)
 
 func cleanText(s string) string {
 	return strings.TrimSpace(strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", ""))
@@ -59,10 +56,15 @@ func aliases(s *Suggestion, extra ...string) {
 	for _, t := range s.Titles {
 		values = append(values, t.Value)
 	}
+	values = append(values, s.Title)
+	seen := map[string]bool{aliasKey(s.Title): true}
 	for _, value := range values {
-		value = cleanText(value)
-		if value != "" && value != s.Title && !slices.Contains(s.Aliases, value) {
-			s.Aliases = append(s.Aliases, value)
+		for _, variant := range []string{cleanText(value), romanNumerals.Replace(cleanText(value))} {
+			key := aliasKey(variant)
+			if variant != "" && !seen[key] {
+				seen[key] = true
+				s.Aliases = append(s.Aliases, variant)
+			}
 		}
 	}
 	slices.Sort(s.Aliases)
@@ -97,8 +99,7 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 			s.Title = s.Titles[0].Value
 		}
 		aliases(&s, w.Alttitle)
-		description := vndbBBCodePattern.ReplaceAllString(w.Description, "")
-		if description = cleanText(description); description != "" {
+		if description := cleanIntro(w.Description); description != "" {
 			s.Intros = append(s.Intros, textValue("en", description, source, false))
 		}
 		if date := cleanText(w.Released); date != "" && !strings.EqualFold(date, "TBA") {
@@ -126,7 +127,7 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 		addTitle(&s, "ja", w.Name, source)
 		s.Title = preferred(s.Titles, "zh-Hans", "ja")
 		aliases(&s)
-		if summary := cleanText(w.Summary); summary != "" {
+		if summary := cleanIntro(w.Summary); summary != "" {
 			s.Intros = append(s.Intros, textValue("zh-Hans", summary, source, false))
 		}
 		s.ReleaseDate = cleanText(w.Date)
@@ -155,24 +156,38 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 			return s, ErrUpstream
 		}
 		languages := make([]string, 0, len(w.Localized))
+		extraAliases := []string{}
+		addNextMoeTitle := func(lang string, t upstreamText) {
+			if t.IsMachine {
+				return
+			}
+			value := cleanText(t.Value)
+			if value == "" {
+				value = cleanText(t.Title)
+			}
+			lang = cleanText(lang)
+			if lang == "" {
+				if !ancillaryTitle.MatchString(value) {
+					extraAliases = append(extraAliases, value)
+				}
+				return
+			}
+			if strings.HasPrefix(lang, "zh") {
+				parts := strings.Split(value, " | ")
+				value = parts[0]
+				extraAliases = append(extraAliases, parts[1:]...)
+			}
+			addTitle(&s, lang, value, source)
+		}
 		for lang := range w.Localized {
 			languages = append(languages, lang)
 		}
 		slices.Sort(languages)
 		for _, lang := range languages {
-			t := w.Localized[lang]
-			if !t.IsMachine {
-				addTitle(&s, lang, t.Value, source)
-			}
+			addNextMoeTitle(lang, w.Localized[lang])
 		}
 		for _, t := range w.Titles {
-			if !t.IsMachine {
-				value := cleanText(t.Value)
-				if value == "" {
-					value = t.Title
-				}
-				addTitle(&s, t.Lang, value, source)
-			}
+			addNextMoeTitle(t.Lang, t)
 		}
 		s.Title = preferred(s.Titles, "zh-Hans", "ja")
 		if s.Title == "" && len(s.Titles) > 0 {
@@ -180,10 +195,22 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 		}
 		if s.Title == "" {
 			s.Title = cleanText(w.DisplayName)
+			parts := strings.Split(s.Title, " | ")
+			s.Title = cleanText(parts[0])
+			extraAliases = append(extraAliases, parts[1:]...)
 		}
-		aliases(&s)
+		aliases(&s, extraAliases...)
+		chineseIntros := []string{}
 		for _, t := range w.Intros {
-			value := textValue(t.Lang, t.Value, source, t.IsMachine)
+			intro := cleanIntro(t.Value)
+			if cleanText(t.Lang) == "ja" {
+				var chinese string
+				intro, chinese = splitJapaneseIntro(intro)
+				if chinese != "" && !t.IsMachine {
+					chineseIntros = append(chineseIntros, chinese)
+				}
+			}
+			value := textValue(t.Lang, intro, source, t.IsMachine)
 			if value.Lang == "" || value.Value == "" {
 				continue
 			}
@@ -191,6 +218,15 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 			if index < 0 {
 				s.Intros = append(s.Intros, value)
 			} else if s.Intros[index].IsMachine && !value.IsMachine {
+				s.Intros[index] = value
+			}
+		}
+		if len(chineseIntros) > 0 {
+			index := slices.IndexFunc(s.Intros, func(t Text) bool { return t.Lang == "zh-Hans" })
+			value := textValue("zh-Hans", strings.Join(chineseIntros, "\n\n"), source, false)
+			if index < 0 {
+				s.Intros = append(s.Intros, value)
+			} else if s.Intros[index].IsMachine {
 				s.Intros[index] = value
 			}
 		}
@@ -202,13 +238,14 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 			if role == "" {
 				role = cleanText(c.CompanyKind)
 			}
-			if role == "" {
+			if role != "publisher" {
 				role = "developer"
 			}
 			if name != "" {
 				s.Companies = append(s.Companies, Company{Name: name, Role: role})
 			}
 		}
+		seenLinks := map[string]bool{}
 		for _, raw := range w.Links {
 			var link string
 			if json.Unmarshal(raw, &link) != nil {
@@ -221,8 +258,9 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 					link = object.Href
 				}
 			}
-			if link = safeLink(link); link != "" && !slices.ContainsFunc(s.OfficialLinks, func(prior Link) bool { return prior.URL == link }) {
-				s.OfficialLinks = append(s.OfficialLinks, Link{URL: link, Source: source})
+			if normalized, key := normalizeOfficialLink(link, source); key != "" && !seenLinks[key] {
+				seenLinks[key] = true
+				s.OfficialLinks = append(s.OfficialLinks, normalized)
 			}
 		}
 		slices.SortFunc(s.OfficialLinks, func(a, b Link) int { return strings.Compare(a.URL, b.URL) })
@@ -232,7 +270,24 @@ func normalize(source string, raw []byte) (Suggestion, error) {
 			s.ContentRating = "sfw"
 		}
 	}
+	s.Companies = normalizeCompanies(s.Companies)
 	return s, nil
+}
+
+func normalizeCompanies(input []Company) []Company {
+	companies := make([]Company, 0, len(input))
+	seen := map[Company]bool{}
+	isStore := func(c Company) bool {
+		return c.Role == "publisher" && slices.Contains([]string{"dlsite", "fanza", "fanza games", "dmm", "dmm.com", "steam"}, strings.ToLower(c.Name))
+	}
+	hasOther := slices.ContainsFunc(input, func(c Company) bool { return !isStore(c) })
+	for _, c := range input {
+		if !seen[c] && (!hasOther || !isStore(c)) {
+			seen[c] = true
+			companies = append(companies, c)
+		}
+	}
+	return companies
 }
 func safeLink(raw string) string {
 	if !utf8.ValidString(raw) {

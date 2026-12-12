@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -68,6 +69,9 @@ WHERE m.url IS NOT NULL OR NOT (f ?& ARRAY['part_no','name','url']) OR (SELECT c
 	}
 	if got := scalar[int](t, pool, `SELECT count(*) FROM works WHERE publication_state <> 'draft' OR channel <> 'galgame' OR cover_media_id IS NOT NULL`); got != 0 {
 		t.Fatal("initial-only fields or media boundary violated")
+	}
+	if got := scalar[int](t, pool, `SELECT count(*) FROM works w, jsonb_array_elements(w.companies) c WHERE c->>'role' NOT IN ('developer','publisher')`); got != 0 {
+		t.Fatalf("legacy company roles in persistence: got %d, want 0", got)
 	}
 }
 
@@ -209,9 +213,9 @@ func TestImporterDerivesFromLockedReleaseSources(t *testing.T) {
 	for _, tt := range []struct {
 		name, update, group, title, censorship string
 	}{
-		{"role", `resource_role = 'ost', locked_fields = ARRAY['resource_role']`, "extra", "原声带 · pc · raw", "na"},
-		{"platform localization version", `platform = 'linux', localization_type = 'fan_zh', game_version = 'manual', locked_fields = ARRAY['platform','localization_type','game_version']`, "base", "本体 · linux · fan_zh · manual", "uncensored"},
-		{"languages", `languages = ARRAY['zh-Hans'], locked_fields = ARRAY['languages']`, "base", "本体 · pc · official_zh", "uncensored"},
+		{"role", `resource_role = 'ost', locked_fields = ARRAY['resource_role']`, "extra", "原声带 · PC · 原版生肉", "na"},
+		{"platform localization version", `platform = 'linux', localization_type = 'fan_zh', game_version = 'manual', locked_fields = ARRAY['platform','localization_type','game_version']`, "base", "本体 · Linux · 民间汉化 · manual", "uncensored"},
+		{"languages", `languages = ARRAY['zh-Hans'], locked_fields = ARRAY['languages']`, "base", "本体 · PC · 官方中文", "uncensored"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			pool, service := integrationDB(t)
@@ -235,6 +239,41 @@ func TestImporterDerivesFromLockedReleaseSources(t *testing.T) {
 				t.Fatalf("repeat status: got %q, want unchanged", got)
 			}
 		})
+	}
+}
+
+func TestImporterCompanyAndLinkQuality(t *testing.T) {
+	pool, service := integrationDB(t)
+	var row importer.Row
+	if err := json.Unmarshal(goldenLines(t)[0], &row); err != nil {
+		t.Fatal(err)
+	}
+	row.Companies = []works.Company{{Name: "Studio", Role: "circle"}, {Name: "Studio", Role: "brand"}, {Name: "Studio", Role: "publisher"}}
+	label := "官方网站"
+	row.OfficialLinks = []works.ImportLink{
+		{URL: "https://www.example.test/game/index.html?a=1&b=2", Source: "nextmoe", Label: &label},
+		{URL: "https://example.test/game/?b=2&a=1", Source: "nextmoe"},
+	}
+	a := row.Aggregate("galgame")
+	id := upsert(t, service, a).WorkID
+	view, err := service.GetAdminWork(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantCompanies := []works.Company{{Name: "Studio", Role: "developer"}, {Name: "Studio", Role: "publisher"}}
+	if !slices.Equal(view.Companies, wantCompanies) || len(view.OfficialLinks) != 1 || view.OfficialLinks[0].Label == nil || *view.OfficialLinks[0].Label != label {
+		t.Fatalf("imported quality: got companies=%v links=%v, want companies=%v and one labeled link", view.Companies, view.OfficialLinks, wantCompanies)
+	}
+	// Direct domain callers receive the same legacy-role protection as JSONL callers.
+	a.Companies = row.Companies
+	if got := upsert(t, service, a).Status; got != "unchanged" {
+		t.Fatalf("defensive import normalization: got %q, want unchanged", got)
+	}
+	execSQL(t, pool, `UPDATE works SET official_links='[{"url":"http://example.test/game?a=1&b=2","source":"local","origin":"manual","label":"人工官网"}]' WHERE id=$1`, id)
+	upsert(t, service, a)
+	view, err = service.GetAdminWork(t.Context(), id)
+	if err != nil || len(view.OfficialLinks) != 1 || view.OfficialLinks[0].Origin != "manual" || view.OfficialLinks[0].Label == nil || *view.OfficialLinks[0].Label != "人工官网" {
+		t.Fatalf("manual link precedence: got %+v err=%v", view.OfficialLinks, err)
 	}
 }
 

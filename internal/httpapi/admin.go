@@ -153,7 +153,7 @@ func localizedInput(v LocalizedText) works.LocalizedText {
 }
 func companyInput(v Company) works.Company {
 	return works.Company{Name: v.Name,
-		Role: v.Role}
+		Role: string(v.Role)}
 }
 func linkInput(v AdminOfficialLink) works.OfficialLink {
 	return works.OfficialLink{ImportLink: works.ImportLink{URL: v.Url,

@@ -1,10 +1,10 @@
 package works
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/sayafx/moonpsalms-go/internal/store"
 )
 
@@ -29,7 +29,7 @@ func TestImportRules(t *testing.T) {
 		input, platform string
 		tags            []string
 	}{
-		{"steam", "pc", []string{"steam"}}, {"dl", "pc", []string{"steam", "dl"}}, {"dvd_bd", "pc", []string{"steam", "dvd_bd"}}, {"emulator", "other", []string{"steam"}}, {"android", "android", []string{"steam"}},
+		{"steam", "pc", []string{"Steam 版"}}, {"dl", "pc", []string{"Steam 版", "DL 版"}}, {"dvd_bd", "pc", []string{"Steam 版", "DVD/BD 版"}}, {"emulator", "other", []string{"Steam 版"}}, {"android", "android", []string{"Steam 版"}},
 	} {
 		t.Run("platform/"+tt.input, func(t *testing.T) {
 			v := normalizeRelease(ImportRelease{ResourceRole: "main", PlatformOrSource: tt.input, EditionTags: []string{"steam"}}, "nsfw", store.ResourceRelease{})
@@ -70,9 +70,9 @@ func TestReleaseSourceLocks(t *testing.T) {
 		prior                    store.ResourceRelease
 		group, title, censorship string
 	}{
-		{"role", store.ResourceRelease{ResourceRole: "ost", LockedFields: []string{ReleaseFieldResourceRole}}, "extra", "原声带 · pc · raw", "na"},
-		{"languages", store.ResourceRelease{Languages: []string{"zh-Hant"}, LockedFields: []string{ReleaseFieldLanguages}}, "base", "本体 · pc · official_zh", "uncensored"},
-		{"source fields", store.ResourceRelease{Platform: "linux", LocalizationType: "fan_zh", GameVersion: pgtype.Text{String: "v2", Valid: true}, LockedFields: []string{ReleaseFieldPlatform, ReleaseFieldLocalizationType, ReleaseFieldGameVersion}}, "base", "本体 · linux · fan_zh · v2", "uncensored"},
+		{"role", store.ResourceRelease{ResourceRole: "ost", LockedFields: []string{ReleaseFieldResourceRole}}, "extra", "原声带 · PC · 原版生肉", "na"},
+		{"languages", store.ResourceRelease{Languages: []string{"zh-Hant"}, LockedFields: []string{ReleaseFieldLanguages}}, "base", "本体 · PC · 官方中文", "uncensored"},
+		{"source fields", store.ResourceRelease{Platform: "linux", LocalizationType: "fan_zh", GameVersion: pgtype.Text{String: "v2", Valid: true}, LockedFields: []string{ReleaseFieldPlatform, ReleaseFieldLocalizationType, ReleaseFieldGameVersion}}, "base", "本体 · Linux · 民间汉化 · v2", "uncensored"},
 		{"derived fields", store.ResourceRelease{DisplayGroup: "extra", Title: "manual", Censorship: "censored", LockedFields: []string{ReleaseFieldDisplayGroup, ReleaseFieldTitle, ReleaseFieldCensorship}}, "extra", "manual", "censored"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -87,5 +87,46 @@ func TestReleaseSourceLocks(t *testing.T) {
 	got := normalizeRelease(ImportRelease{PlatformOrSource: "steam", EditionTags: []string{"source"}}, "sfw", prior)
 	if !slices.Equal(got.EditionTags, prior.EditionTags) {
 		t.Fatalf("locked edition tags: got %v, want %v", got.EditionTags, prior.EditionTags)
+	}
+}
+
+func TestReleaseTitleAndEditionQuality(t *testing.T) {
+	version := "ver2.1"
+	input := ImportRelease{
+		ResourceRole: "main", PlatformOrSource: "steam", LocalizationType: "fan_zh",
+		EditionTags:        []string{"18禁ゲーム", "一般ゲーム", "同人ゲーム", " steam ", "STEAM 版", "DL", "dl 版", "dvd_bd", "DVD/BD  版", "FHD Re Eternity", "Ultra Edition", "重制版", "完全版"},
+		LocalizationGroups: []string{"绿茶汉化组", "REN'PY REWRITE", "协力组", "renpy rewrite"}, GameVersion: &version,
+	}
+	for _, tt := range []struct {
+		name   string
+		prior  store.ResourceRelease
+		title  string
+		tags   []string
+		groups []string
+	}{
+		{"unlocked", store.ResourceRelease{}, "本体 · PC · 民间汉化（绿茶汉化组 / 协力组） · FHD Re Eternity · Ultra Edition · 重制版 · 完全版 · Ren'Py rewrite · ver2.1", []string{"Steam 版", "DL 版", "DVD/BD 版", "FHD Re Eternity", "Ultra Edition", "重制版", "完全版", "Ren'Py rewrite"}, []string{"绿茶汉化组", "协力组"}},
+		{"locked edition and groups", store.ResourceRelease{EditionTags: []string{"完全版", "steam"}, LocalizationGroups: []string{"人工组"}, LockedFields: []string{ReleaseFieldEditionTags, ReleaseFieldLocalizationGroups}}, "本体 · PC · 民间汉化（人工组） · 完全版 · ver2.1", []string{"完全版", "steam"}, []string{"人工组"}},
+		{"locked title", store.ResourceRelease{Title: "人工标题", LockedFields: []string{ReleaseFieldTitle}}, "人工标题", []string{"Steam 版", "DL 版", "DVD/BD 版", "FHD Re Eternity", "Ultra Edition", "重制版", "完全版", "Ren'Py rewrite"}, []string{"绿茶汉化组", "协力组"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := normalizeRelease(input, "sfw", tt.prior)
+			if got.Title != tt.title || !slices.Equal(got.EditionTags, tt.tags) || !slices.Equal(got.LocalizationGroups, tt.groups) || got.Censorship != "na" {
+				t.Fatalf("release: got %+v, want title=%q tags=%v groups=%v censorship=na", got, tt.title, tt.tags, tt.groups)
+			}
+			if input.EditionTags[0] != "18禁ゲーム" || input.LocalizationGroups[1] != "REN'PY REWRITE" {
+				t.Fatal("normalization mutated borrowed input")
+			}
+		})
+	}
+	for platform, label := range map[string]string{"pc": "PC", "krkr": "Kirikiri", "tyranor": "Tyranor", "ons": "ONScripter", "android": "Android", "psp": "PSP", "switch": "Switch", "macos": "macOS", "linux": "Linux", "other": "其他平台", "none": "无平台"} {
+		for localization, languageLabel := range map[string]string{"official_zh": "官方中文", "fan_zh": "民间汉化", "raw": "原版生肉", "ai_or_mtl": "机翻/AI汉化", "none": "无语言依赖", "unknown": "语言未知"} {
+			t.Run(platform+"/"+localization, func(t *testing.T) {
+				got := normalizeRelease(ImportRelease{ResourceRole: "main", PlatformOrSource: platform, LocalizationType: localization}, "sfw", store.ResourceRelease{})
+				want := "本体 · " + label + " · " + languageLabel
+				if got.Title != want {
+					t.Fatalf("title: got %q, want %q", got.Title, want)
+				}
+			})
+		}
 	}
 }

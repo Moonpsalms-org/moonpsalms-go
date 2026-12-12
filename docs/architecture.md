@@ -117,7 +117,9 @@ flowchart TD
 
 - **职责与装配**：`metadata.Client` 仅按指定 ID 拉取一条 VNDB、Bangumi 或 NextMoe 详情，使用标准库，不写数据库或对象存储，不复制离线搜索与 `api_cache`。`cmd/server` 显式构造客户端，经 `httpapi.MetadataFetcher` 注入；HTTP 层先验证作品 ID 与请求字段、确认目标作品存在，再拉取建议，网络调用完成后才进入 `works.FillWorkMetadata`，不会持数据库写锁发起外部请求。
 - **固定上游与资源边界**：source 不区分大小写；VNDB ID 仅允许 `v` 加无前导零的正整数，Bangumi 和 NextMoe ID 仅允许无前导零的正整数。默认上游分别为 `https://api.vndb.org`、`https://api.bgm.tv`、`https://api.nextmoe.dev`；基础 URL 覆盖仅为受信任的构造选项，HTTP 请求方不能指定 URL。禁止自动重定向，单次请求默认最多 15 秒并服从调用方取消与截止时间，成功响应体最多 2 MiB。
-- **建议归一化与凭据**：VNDB 标题优先简体中文、日文、主标题和回退标题，简介去除常见 BBCode；Bangumi 优先中文名，仅在上游明确给出 `nsfw` 布尔值时建议分级；NextMoe 排除机器翻译标题，同语言简介优先非机翻。别名去重排序，链接仅保留安全 HTTP/HTTPS 地址并剥离敏感查询参数。三种令牌均为可选配置，空值不阻止服务启动；上游响应中的已配置凭据值在返回建议前脱敏，原始响应体和网络错误详情不进入日志或错误响应。
+- **标题与简介归一化**：VNDB 标题优先简体中文、日文、主标题和回退标题；Bangumi 优先中文名，仅在上游明确给出 `nsfw` 布尔值时建议分级。NextMoe 排除机器翻译标题，将中文 ` | ` 拼接标题的首段作为标题、余段纳入别名，并回收无语言且非机翻的非 OST、Soundtrack、Artbook、Fanbook、Drama CD、Vocal Collection / Album 别名。别名补充罗马数字 `Ⅰ`～`Ⅻ` 的 ASCII 变体，按弯直单引号与波浪号归一化键去重、排除主标题等价项并排序。三源简介统一解码 HTML 实体、剥离常见 BBCode 与 `[From ...]` 尾注、还原 Markdown 反斜杠转义并规范化不换行空格与换行。NextMoe 同语言简介优先非机翻；日文简介按空行分段，整段无假名、至少含 15 个汉字，且含至少 2 个简体特征字（含「与」「两」）或至少 3 个常见中文虚词（「的」「了」「是」「在」「与」）时，整段移出日文；缺少非机翻简体中文简介时，将非机翻日文条目中移出的中文补入 `zh-Hans`，其余段落保留日文归属，各段以空行重新连接。
+- **会社与链接质量**：会社角色（`Company.role`）仅为 `developer` / `publisher`。NextMoe 优先采用非空归属角色（`attribution_role`），否则采用会社类型（`company_kind`），仅精确 `publisher` 归为发行商，其余归为开发商；相同名称与角色保序去重。存在其他会社记录时，剔除以发行商角色挂名的 DLsite、FANZA、FANZA GAMES、DMM、DMM.com、Steam 纯商店记录；仅有此类记录时保留。链接仅接受安全 HTTP/HTTPS 地址并剥离敏感查询参数，过滤 ErogameScape、HowLongToBeat、Wikidata、Wikipedia、Kungal、`*.hp.infoseek.co.jp` 与根路径 `patch.moe`。链接清除末尾索引页和非根路径尾斜杠，按转为小写并去除前导 `www.` 的主机、规范化路径及查询串组成比较键去重，协议不参与比较键，并按站点自动补充中文展示标签；存储地址保留协议与 `www.`。站点专属标签优先，默认官网链接的体验版、下载与补丁路径或匹配的原始 `#trial` 片段映射为「体验版 / 补丁」，命中片段规则的链接先剥离片段再输出。业务填空边界使用同一 URL 比较规则再次去重并保留标签。
+- **凭据**：三种令牌均为可选配置，空值不阻止服务启动；上游响应中的已配置凭据值在返回建议前脱敏，原始响应体和网络错误详情不进入日志或错误响应。
 - **只填空与字段锁**：按 `title`、`titles`、`aliases`、`intros`、`release_date`、`companies`、`official_links` 的固定顺序评估；主标题仅纯空白时可填，数组仅长度为零时可填，发售日期仅 NULL 或纯空白时可填。字段锁（`locked_fields`）优先于空白判断，已锁定的显式清空字段仍跳过；其余跳过原因依次为已有内容（`present`）和空建议（`empty_suggestion`）。`content_rating` 非空且永不由此路径改写，上游分级仅保留在建议中供管理员通过 PATCH 审阅修改。
 - **预览、应用与来源**：`apply` 默认 false，预览用只读快照返回当前作品和 `candidate_fields`，`filled_fields` 为空。应用在单个事务中先锁未软删父作品，再按当前值重新评估，只填实际候选字段；仅为已填字段写入来源记录（`field_provenance`）字符串，保留其他键，链接标记 `origin: "import"`，绝不增加或移除人工字段锁。没有实际填充时不执行 UPDATE、不刷新 `updated_at`；`applied` 仅在至少一个字段实际落库时为 true，成功应用时 `candidate_fields` 与 `filled_fields` 对齐。
 - **HTTP 与错误**：端点要求管理员会话和允许的 Origin，严格拒绝未知 JSON 字段及非可空字段的 null。非法作品 ID、缺失或软删作品返回 404；非法 source / external_id 返回带字段说明的 400。上游 404 或 VNDB 空结果返回 404，上游 429 或未注入客户端返回 `503 service_unavailable`；上游认证失败、网络与协议异常返回安全泛化的 `502 bad_gateway`，不返回上游凭据、原始响应或错误详情。
@@ -139,7 +141,7 @@ flowchart TD
 - **删除与更新时间**：删除已公开作品当前封面返回携带 `missing: ["cover"]` 的 `works.PublishRequirementsError`，统一映射为 `422 publish_requirements_not_met`；未公开作品先清空当前封面引用，再软删媒体。软删保留来源墓碑和对象文件。`cover`、`banner`、`screenshot` 的实际新增、字段修改、排序或软删，以及封面引用实际改变，均在同一事务刷新父作品 `updated_at`；普通 `body` 变更、无变化更新和仅增加现有封面的字段锁不推进作品时间。
 - **补偿与提交未决**：对象先上传，随后独立执行作品媒体事务。业务拒绝、作品不存在、去重跳过或已确认回滚时，用独立 5 秒上下文尽力删除本次唯一新对象；并发去重绝不删除已有记录的对象。连接中断等提交结果未决时，用独立 5 秒上下文按 `storage_key` 查库，仅查明无记录才删除；已存在或查询失败均保留对象，并记录对象键告警供人工核查，清理失败同样告警，不引入媒体 GC 或新状态机。
 - **后台媒体契约**：三个端点均要求允许的 Origin 和管理员会话。`POST /api/admin/works/{id}/media` 接收单个 `file` 及 `role`、可选 `safety_level`（默认 `unrated`）、`set_as_cover`，整体 multipart 请求上限为 15 MiB 加 64 KiB；成功返回 201。`PATCH /api/admin/media/{id}` 修改分级、排序或设置封面，返回 200；`DELETE /api/admin/media/{id}` 软删成功返回 204。响应 `AdminMedia` 显式输出管理所需元数据与格式化 URL，不输出存储键、哈希或原始来源地址。
-- **离线同步规则**：启用 `--sync-media` 后，作品结果为 `created`、`updated`、`unchanged` 都执行候选同步，仅跳过作品墓碑和失败行；同 URL 角色按 `cover > banner > screenshot` 去重，只有没有主封面候选时才采用 `cover_sfw`。同 URL 与 sexual/violence 维度合并取 `explicit > suggestive > unrated > safe` 的更严格等级；字符串按已知等级解析，数值保守归档为 `0 → safe`、`0 < n <= 1 → suggestive`、`n > 1 → explicit`，负数、未知或 `null` 为 `unrated`。去重后才应用默认 8 张的截图配额。单图失败写入 `Detail.MediaWarnings` 并累计 `Report.MediaWarnings`，不将已入库作品计为失败；遇取消或超时则终止整个运行，已完成的作品事务保持提交结果。
+- **离线同步规则**：启用 `--sync-media` 后，作品结果为 `created`、`updated`、`unchanged` 都执行候选同步，仅跳过作品墓碑和失败行；同 URL 角色按 `cover > banner > screenshot` 去重，只有没有主封面候选时才采用 `cover_sfw`。单候选的 `sexual` / `violence` 维度均缺失（空值或 `null`）时为 `unrated`，仅一个维度缺失时采用另一维度的解析结果，因此缺失维度保留另一维度已知的 `safe` 评级；两个维度均非缺失时，按 `explicit > suggestive > unrated > safe` 取更严格等级。同 URL 多候选继续按此等级顺序保守合并。字符串按已知等级解析，数值保守归档为 `0 → safe`、`0 < n <= 1 → suggestive`、`n > 1 → explicit`，负数、非空未知值或显式 `unrated` 为 `unrated`。去重后应用默认 8 张的截图配额；超额截图按有效正数宽高的像素面积稳定降序入选，缺失或非正数尺寸的面积记为 0，同面积保持输入顺序。单图失败写入 `Detail.MediaWarnings` 并累计 `Report.MediaWarnings`，不将已入库作品计为失败；遇取消或超时则终止整个运行，已完成的作品事务保持提交结果。
 
 ### 管理员鉴权、会话与同源写保护
 
@@ -196,20 +198,23 @@ erDiagram
 
 `cmd/importer` 消费暂存库导出的不可变 JSONL（`schema_version = "1.0"`），经 `internal/importer` 逐行流式校验后交由 `internal/works` 按事务写入主库：
 
+JSONL v1.0 记录不含行级频道（`channel`）字段，新建作品的频道由 `cmd/importer --default-channel` 按批次指定，既有作品保持库内频道。RPG 行级频道自动识别留待后续契约扩展支持。
+
 1. **线格式校验与跨语言哈希复算**（`internal/importer`）：
    - 顶层记录拒绝未知字段（单行上限 16 MiB），强制校验必填数组、连续正整数分卷号 `part_no`，以及不含敏感查询参数的 `http`/`https` 链接。
    - 剔除 `content_hash` 后，严格按 ECMAScript `JSON.stringify` 数字格式、`-0` 归零、UTF-16 键序及原始 `<>&` / `U+2028` / `U+2029` 规则重算 canonical SHA-256，与版本化金样 `internal/importer/testdata/golden_v1.jsonl` 对齐。
    - 从作品入库聚合剥离审核依据（`review_basis`）、媒体候选（`media_candidates`）与 OpenList 本地目录字段，仅向 `internal/works` 传递领域聚合数据；媒体候选另行去重、求值与裁剪后交由 `internal/media` 转存。
+   - 会社角色仅接受 `developer`、`publisher` 及历史 v1.0 的 `circle`、`brand`；完成原始记录哈希校验后，将后两种角色归为 `developer`，按名称与归一化角色保序去重，业务入库边界再次防御归一化。主库写入及公开、后台 API 契约采用 `developer` / `publisher` 二元角色，后台人工创建或编辑拒绝空白会社名称与其他角色；历史金样保持原始哈希。
 2. **逐行独立事务与取消语义**（`internal/importer`）：
    - 单行解析失败或业务唯一冲突仅回滚该行事务，记入输出 JSON 报告的失败明细并继续处理后续行，CLI 最终以非零状态码退出。
    - 收到 `context.Context` 取消或超时信号（如 `SIGINT` / `SIGTERM`）时立即中止后续处理并向上返回取消错误，被中断的行不计入业务失败计数。
 3. **行锁顺序、字段锁求值与变更统计**（`internal/works`）：
    - **作品行锁与软删墓碑（`deleted_at`）拦截**：单行事务内先按 `work_key` 对目标 `works` 行加 `FOR UPDATE` 锁（不存在则并发安全插入）。若目标作品存在软删墓碑（`deleted_at IS NOT NULL`），整行标记 `skipped_tombstone` 并立即返回，不恢复已删作品。
    - **跨作品外部身份冲突检查**：校验输入 `external_refs` 中作品级引用（`entity_kind = "work"`）未被其他作品占用，并以数据库部分唯一索引兜底并发冲突。
-   - **作品字段锁与更新时间分离判定**：对照作品 `locked_fields` 计算生效列值（其中 `official_links` 未锁定时保留全部人工条目 `origin = "manual"` 并追加导入条目；已锁定时原样保留整列）。数据库层按语义差异（含 PostgreSQL 原生 JSONB 相等语义）判定实际变化：仅当业务列或字段来源（`field_provenance`）发生实际变化时才刷新 `updated_at` 并记为 `updated`；若变化全部被 `locked_fields` 拦截、仅输入 `content_hash` 改变，则单独推进 `last_import_hash` 而不刷新 `updated_at`，导入结果保持 `unchanged`。
+   - **作品字段锁与更新时间分离判定**：对照作品 `locked_fields` 计算生效列值（其中 `official_links` 未锁定时保留全部人工条目 `origin = "manual"`，再按 URL 比较键追加尚未出现的导入条目并保留非空白标签；已锁定时原样保留整列）。URL 比较键由转为小写并剥离前导 `www.` 的主机、剥离不区分大小写的 `/index.html`、`/index.htm` 与非根路径尾斜杠的路径，以及规范化查询串组成；协议不参与比较键，HTTP 与 HTTPS 的同页链接合并，不同查询参数的作品页保持独立。后台人工 PATCH 保留显式数组的原有三态比较语义。数据库层按语义差异（含 PostgreSQL 原生 JSONB 相等语义）判定实际变化：仅当业务列或字段来源（`field_provenance`）发生实际变化时才刷新 `updated_at` 并记为 `updated`；若变化全部被 `locked_fields` 拦截、仅输入 `content_hash` 改变，则单独推进 `last_import_hash` 而不刷新 `updated_at`，导入结果保持 `unchanged`。
    - **发布项依赖拓扑求值**：对每条发布项按 `release_key` 加 `FOR UPDATE` 锁，校验归属当前作品且未软删后，严格按依赖顺序合并 `resource_releases.locked_fields` 与派生规则：
      1. 确定生效 `languages`（已锁定则取库内值）；
-     2. 基于生效语言将输入 `localization_type = "multi"` 归并为 `official_zh` 或 `raw`，并将输入渠道/平台中的 `steam` / `dl` / `dvd_bd` 归一化为 `platform = "pc"`（原值并入候选 `edition_tags`）、`emulator` 归一化为 `other`；
+     2. 基于生效语言将输入 `localization_type = "multi"` 归并为 `official_zh` 或 `raw`，并将输入渠道/平台中的 `steam` / `dl` / `dvd_bd` 归一化为 `platform = "pc"`（分别以 `Steam 版`、`DL 版`、`DVD/BD 版` 并入候选版本标签（`edition_tags`），同义旧标签规范化去重）、`emulator` 归一化为 `other`；版本标签过滤 `18禁ゲーム`、`一般ゲーム`、`同人ゲーム`，汉化组中的引擎重制说明移入版本标签并统一为 `Ren'Py rewrite`，这些标签清理不改变作品内容分级；
      3. 应用 `resource_role`、`localization_type`、`platform`、`edition_tags`、`game_version`、`localization_groups` 源列锁；
-     4. 基于**已应用锁的生效源列**、作品生效 `content_rating` 及输入修正标签，推导 `display_group`、`censorship` 与展示 `title`，最后再对这三个派生列自身应用字段锁。
+     4. 基于**已应用锁的生效源列**、作品生效 `content_rating` 及输入修正标签，推导 `display_group`、`censorship` 与展示 `title`；标题依次连接资源角色、平台展示词、汉化类型及可选汉化组、排除纯渠道标签的特色版本标签和可选游戏版本，以 ` · ` 分隔，例如“本体 · PC · 民间汉化（绿茶汉化组） · 重制版 · ver2.1”，最后再对这三个派生列自身应用字段锁。
    - **下载分流同步**：按 `(provider, source_key)` 加锁定位分流，校验归属与软删墓碑；仅当 `'endpoints'` 未被锁定时更新文件清单（`files`）并保持 `url = NULL`，不改动可用状态（`availability_state`）、排序、提取码/解压密码与备注。

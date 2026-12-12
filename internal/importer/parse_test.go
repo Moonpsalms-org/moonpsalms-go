@@ -7,8 +7,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/sayafx/moonpsalms-go/internal/works"
 )
 
 func readJSONLLines(t *testing.T, path string) [][]byte {
@@ -97,6 +100,8 @@ func TestStrictValidation(t *testing.T) {
 		{"empty url", func(r *Row) { r.Releases[0].Mirrors[0].Files[0].PageURL = "" }, ErrInvalidRecord},
 		{"unsafe url", func(r *Row) { r.Releases[0].Mirrors[0].Files[0].PageURL = "file:///example" }, ErrInvalidRecord},
 		{"invalid enum", func(r *Row) { r.Releases[0].PlatformOrSource = "invalid" }, ErrInvalidRecord},
+		{"unknown company role", func(r *Row) { r.Companies = []works.Company{{Name: "Studio", Role: "random"}} }, ErrInvalidRecord},
+		{"blank company name", func(r *Row) { r.Companies = []works.Company{{Name: " ", Role: "developer"}} }, ErrInvalidRecord},
 	}
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
@@ -129,6 +134,40 @@ func TestStrictValidation(t *testing.T) {
 				t.Fatalf("Parse error: got %v, want %v", err, tt.wantErr)
 			}
 		})
+	}
+}
+
+func TestAggregateNormalizesLegacyCompaniesAndKeepsLinkLabels(t *testing.T) {
+	var row Row
+	if err := json.Unmarshal(goldenLines(t)[0], &row); err != nil {
+		t.Fatal(err)
+	}
+	row.Companies = []works.Company{{Name: "Studio", Role: "circle"}, {Name: "Studio", Role: "brand"}, {Name: "Studio", Role: "developer"}, {Name: "Studio", Role: "publisher"}, {Name: "Other", Role: "brand"}}
+	label := "官方网站"
+	row.OfficialLinks = []works.ImportLink{{URL: "https://example.test/game", Source: "nextmoe", Label: &label}}
+	line, err := json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row.ContentHash, err = ContentHash(line)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err = json.Marshal(row)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := Parse(line)
+	if err != nil {
+		t.Fatalf("legacy parse: got %v, want nil", err)
+	}
+	aggregate := parsed.Aggregate("rpg")
+	want := []works.Company{{Name: "Studio", Role: "developer"}, {Name: "Studio", Role: "publisher"}, {Name: "Other", Role: "developer"}}
+	if !slices.Equal(aggregate.Companies, want) || parsed.Companies[0].Role != "circle" {
+		t.Fatalf("companies: got %v, want %v; original role=%q", aggregate.Companies, want, parsed.Companies[0].Role)
+	}
+	if len(aggregate.OfficialLinks) != 1 || aggregate.OfficialLinks[0].Label == nil || *aggregate.OfficialLinks[0].Label != label {
+		t.Fatalf("link label lost: got %+v", aggregate.OfficialLinks)
 	}
 }
 

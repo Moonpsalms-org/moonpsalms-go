@@ -144,7 +144,7 @@ func workDetailDTO(work works.PublicWork, mediaBase string) WorkDetail {
 		response.Intros = append(response.Intros, LocalizedText{Lang: intro.Lang, Value: intro.Value, IsMachine: intro.IsMachine, Source: intro.Source})
 	}
 	for _, company := range work.Companies {
-		response.Companies = append(response.Companies, Company{Name: company.Name, Role: company.Role})
+		response.Companies = append(response.Companies, Company{Name: company.Name, Role: CompanyRole(company.Role)})
 	}
 	for _, link := range work.OfficialLinks {
 		response.OfficialLinks = append(response.OfficialLinks, OfficialLink{Url: link.URL, Source: link.Source, Label: link.Label})

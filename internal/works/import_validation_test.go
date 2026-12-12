@@ -18,6 +18,8 @@ func TestUpsertRejectsInvalidImportBeforeDatabase(t *testing.T) {
 		{"channel", func(a *works.ImportAggregate) { a.Channel = "invalid" }},
 		{"rating", func(a *works.ImportAggregate) { a.ContentRating = "invalid" }},
 		{"missing rating", func(a *works.ImportAggregate) { a.ContentRating = "" }},
+		{"unknown company role", func(a *works.ImportAggregate) { a.Companies = []works.Company{{Name: "Studio", Role: "unknown"}} }},
+		{"blank company name", func(a *works.ImportAggregate) { a.Companies = []works.Company{{Name: " ", Role: "developer"}} }},
 		{"releases", func(a *works.ImportAggregate) { a.Releases = nil }},
 		{"release key", func(a *works.ImportAggregate) { a.Releases[0].ReleaseKey = " " }},
 		{"resource role", func(a *works.ImportAggregate) { a.Releases[0].ResourceRole = "invalid" }},
