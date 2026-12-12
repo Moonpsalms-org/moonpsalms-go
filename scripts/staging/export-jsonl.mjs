@@ -98,8 +98,9 @@ function officialLink(url, source) {
 function mergeMedia(next, vn, bg) {
   const media = [];
   const candidates = [];
+  const usable = asset => asset?.source !== "censored" && safeUrl(asset?.url);
   for (const asset of [next?.cover, ...(next?.covers ?? [])]) {
-    const url = safeUrl(asset?.url);
+    const url = usable(asset);
     if (!url) continue;
     const existing = candidates.find(item => item.url === url);
     if (existing) {
@@ -113,7 +114,7 @@ function mergeMedia(next, vn, bg) {
   if (portraits.some(asset => asset.width >= 400)) portraits = portraits.filter(asset => asset.width >= 400);
   portraits.sort((a, b) => Number(b.width >= 600 && b.portrait_pinned === true) - Number(a.width >= 600 && a.portrait_pinned === true) || area(b) - area(a));
   const add = (kind, asset, source = "nextmoe") => {
-    const url = safeUrl(asset?.url);
+    const url = usable(asset);
     if (url) media.push({ kind, url, width: asset.width ?? null, height: asset.height ?? null,
       sexual: asset.sexual ?? null, violence: asset.violence ?? null, source });
   };
@@ -126,10 +127,10 @@ function mergeMedia(next, vn, bg) {
   const coverUrl = media.find(item => item.kind === "cover")?.url;
   if (safeUrl(next?.cover_sfw?.url) !== coverUrl) add("cover_sfw", next?.cover_sfw);
   const banner = next?.banner;
-  if (safeUrl(banner?.url) && safeUrl(banner.url) !== coverUrl && banner.width >= 640 && banner.width > banner.height) add("banner", banner);
+  if (usable(banner) && safeUrl(banner.url) !== coverUrl && banner.width >= 640 && banner.width > banner.height) add("banner", banner);
   else {
     let landscape = [banner, ...(next?.covers ?? []), ...(next?.screenshots ?? [])]
-      .filter(asset => safeUrl(asset?.url) && safeUrl(asset.url) !== coverUrl && asset.width > asset.height);
+      .filter(asset => usable(asset) && safeUrl(asset.url) !== coverUrl && asset.width > asset.height);
     if (landscape.some(asset => asset.width >= 640)) landscape = landscape.filter(asset => asset.width >= 640);
     const maxArea = Math.max(0, ...landscape.map(area));
     const qualityTier = asset => asset.width >= 1280 || area(asset) === maxArea;

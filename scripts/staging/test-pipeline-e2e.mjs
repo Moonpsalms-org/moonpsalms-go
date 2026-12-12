@@ -288,6 +288,22 @@ function exportRegressions() {
   assert.ok(duplicateCover.media_candidates.find(media => media.kind === "banner").url.endsWith("valid-banner"));
   pass("portrait_cover_hd_banner_and_resolution_ordering");
 
+  const originalCover = asset("original", 256, 366, { source: "vndb", sexual: "explicit" });
+  const blurredCover = asset("blurred-cover", 448, 640, { source: "censored", sexual: "safe" });
+  const blurredBanner = asset("blurred-banner", 640, 480, { source: "censored", sexual: "safe" });
+  for (const banner of [blurredBanner, asset("low-blurred-banner", 256, 144, { source: "censored", sexual: "safe" })]) {
+    const clear = rowFor({ next: { cover: blurredCover, covers: [originalCover, blurredCover, blurredBanner],
+      cover_sfw: blurredCover, banner, screenshots: [blurredBanner, asset("clear-banner", 560, 420, { sexual: "explicit" })] } }).media_candidates;
+    assert.deepEqual(clear[0], { kind: "cover", url: originalCover.url, width: 256, height: 366,
+      sexual: "explicit", violence: null, source: "nextmoe" });
+    assert.ok(clear.every(media => ![blurredCover.url, blurredBanner.url, banner.url].includes(media.url)));
+    assert.equal(clear.find(media => media.kind === "banner").url, "https://images.example/clear-banner");
+  }
+  const censoredFallback = rowFor({ next: { cover: blurredCover, covers: [blurredCover], cover_sfw: blurredCover,
+    banner: blurredBanner, screenshots: [blurredBanner] }, vn: { image: { url: originalCover.url, dims: [256, 366], sexual: "explicit" } } });
+  assert.deepEqual(censoredFallback.media_candidates.map(media => [media.kind, media.url, media.source]), [["cover", originalCover.url, "vndb"]]);
+  pass("pre_blurred_censored_media_excluded_from_all_candidate_pools");
+
   const release = rowFor({ parsed: { edition_tags: ["18禁ゲーム", "一般ゲーム", "同人ゲーム", "Deluxe", "Deluxe"],
     localization_groups: ["汉化组", "Ren'Py Rewrite", "renpy rewrite"] } }).releases[0];
   assert.deepEqual(release.edition_tags, ["Deluxe", "Ren'Py Rewrite", "renpy rewrite"]);
@@ -432,10 +448,21 @@ async function main() {
     assert.ok(nativeJapanese(japanese.value)); assert.ok(!/。 /.test(japanese.value));
   }
   pass("sample_native_chinese_recovery_and_japanese_fallback", { chinese_recovered: ["950", "1264"], bangumi_japanese: ["288", "357"] });
-  for (const [id, width, height] of [["2481", 600, 900], ["37259", 448, 640], ["2922", 720, 1080]]) {
+  for (const [id, width, height] of [["2481", 600, 900], ["37259", 256, 366], ["2922", 720, 1080]]) {
     const cover = byNextId.get(id).media_candidates.find(media => media.kind === "cover");
     assert.deepEqual([cover.width, cover.height], [width, height]);
   }
+  assert.equal(byNextId.get("37259").media_candidates.find(media => media.kind === "cover").sexual, "explicit");
+  const censoredUrls = new Set();
+  const collectCensoredUrls = value => {
+    if (!value || typeof value !== "object") return;
+    if (value.source === "censored" && typeof value.url === "string") censoredUrls.add(value.url);
+    Object.values(value).forEach(collectCensoredUrls);
+  };
+  await queryJsonLines("SELECT response FROM api_cache WHERE source = 'nextmoe';", collectCensoredUrls);
+  assert.ok(censoredUrls.size > 0);
+  for (const row of result.rows) assert.ok(row.media_candidates.every(media => !censoredUrls.has(media.url)), `Pre-blurred media for ${row.title_primary}`);
+  pass("sample_censored_urls_excluded_and_explicit_original_cover_preserved", { works: result.rows.length, censored_urls: censoredUrls.size });
   for (const id of ["1264", "9485", "2922", "120", "131", "210769"]) {
     const row = byNextId.get(id);
     const banner = row.media_candidates.find(media => media.kind === "banner");

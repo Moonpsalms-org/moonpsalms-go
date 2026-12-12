@@ -165,7 +165,7 @@ NextMoe、VNDB、Bangumi 共用一张同构缓存表，按 `(source, kind, reque
 
 ### 6.4 媒体择优与稳定顺序
 
-媒体候选（`media_candidates`）仅收录合法安全 URL。封面从 NextMoe `cover` 与全部 `covers` 去重汇总后优先选择竖图；存在宽度至少 400 的竖图时排除更小缩略图，宽度至少 600 的置顶竖图优先，其余按像素面积降序。没有带尺寸竖图时依次回退 NextMoe `cover`、VNDB `image`、Bangumi 大图；与封面 URL 不同的 `cover_sfw` 单独保留。
+媒体候选（`media_candidates`）仅收录合法安全 URL，并在所有候选入口排除 NextMoe 原始媒体中 `source: "censored"` 的预模糊打码衍生图，统一保留清晰原图与真实分级。封面从 NextMoe `cover` 与全部 `covers` 去重汇总后优先选择竖图；存在宽度至少 400 的竖图时排除更小缩略图，宽度至少 600 的置顶竖图优先，其余按像素面积降序。没有带尺寸竖图时依次回退 NextMoe `cover`、VNDB `image`、Bangumi 大图；与封面 URL 不同的 `cover_sfw` 单独保留。
 
 横幅优先采用与封面 URL 不同、宽度至少 640 的 NextMoe 横版 `banner`；否则从 `banner`、`covers` 与 `screenshots` 中的其他横图择优。存在宽度至少 640 的候选时排除低清图，在宽度至少 1280 或最高像素档位内优先安全等级 `safe > suggestive > explicit`，再按面积降序；全部候选宽度不足 640 时取最大面积横图。横幅始终与封面使用不同 URL。
 
